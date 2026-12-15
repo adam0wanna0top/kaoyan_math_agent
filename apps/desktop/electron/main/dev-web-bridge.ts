@@ -1,0 +1,112 @@
+/**
+ * Development-only WebSocket bridge for the iPad port (P0 / V1).
+ *
+ * Lets a renderer running outside Electron (the iPad app's WKWebView) reach
+ * this process's IPC handlers. Off unless `PI_DESKTOP_DEV_WEB_BRIDGE_PORT` is
+ * set; binds 127.0.0.1 only; has no authentication, so never enable it on a
+ * machine others can log into.
+ *
+ * Wire format (JSON text frames):
+ *   client → { type: "invoke", id, channel, args }
+ *   server → { type: "result", id, result }        // result is Result<T>
+ *   server → { type: "event", channel, payload }   // every sendToRenderer event
+ *
+ * It also records which channels the web renderer used and whether they
+ * worked, to `PI_DESKTOP_DEV_WEB_BRIDGE_LOG` (JSON), as the P1 channel list.
+ */
+import { writeFileSync } from "node:fs";
+import { WebSocketServer, type WebSocket } from "ws";
+import { err, ErrorCodes, type Result } from "@pi-desktop/shared";
+import { IPC_WHITELIST } from "@pi-desktop/shared/protocol";
+
+type Invoker = (channel: string, args: unknown[]) => Promise<Result<unknown>>;
+
+let invoker: Invoker | null = null;
+const clients = new Set<WebSocket>();
+const usage = new Map<string, { ok: number; fail: number; lastError?: string }>();
+const eventsSeen = new Map<string, number>();
+let flushTimer: NodeJS.Timeout | null = null;
+
+export function setDevWebBridgeInvoker(next: Invoker): void {
+  invoker = next;
+}
+
+export function forwardToDevWebBridge(channel: string, payload: unknown): void {
+  if (clients.size === 0) return;
+  eventsSeen.set(channel, (eventsSeen.get(channel) ?? 0) + 1);
+  let frame: string;
+  try {
+    frame = JSON.stringify({ type: "event", channel, payload });
+  } catch {
+    return;
+  }
+  for (const client of clients) {
+    if (client.readyState === client.OPEN) client.send(frame);
+  }
+  scheduleFlush();
+}
+
+function scheduleFlush(): void {
+  const path = process.env.PI_DESKTOP_DEV_WEB_BRIDGE_LOG;
+  if (!path || flushTimer) return;
+  flushTimer = setTimeout(() => {
+    flushTimer = null;
+    const invokes = Object.fromEntries([...usage.entries()].sort(([a], [b]) => a.localeCompare(b)));
+    const events = Object.fromEntries([...eventsSeen.entries()].sort(([a], [b]) => a.localeCompare(b)));
+    try {
+      writeFileSync(path, JSON.stringify({ invokes, events }, null, 2));
+    } catch {
+      // Diagnostics only.
+    }
+  }, 500);
+}
+
+export function startDevWebBridge(log: (message: string) => void): void {
+  const port = Number(process.env.PI_DESKTOP_DEV_WEB_BRIDGE_PORT);
+  if (!Number.isInteger(port) || port <= 0) return;
+  const server = new WebSocketServer({ host: "127.0.0.1", port });
+  server.on("listening", () => log(`dev web bridge listening on ws://127.0.0.1:${port}`));
+  server.on("error", (error) => log(`dev web bridge error: ${String(error)}`));
+  server.on("connection", (socket) => {
+    clients.add(socket);
+    socket.on("close", () => clients.delete(socket));
+    socket.on("message", async (raw) => {
+      let message: { type?: string; id?: unknown; channel?: unknown; args?: unknown };
+      try {
+        message = JSON.parse(String(raw));
+      } catch {
+        return;
+      }
+      if (message.type !== "invoke" || typeof message.channel !== "string") return;
+      const channel = message.channel;
+      const args = Array.isArray(message.args) ? message.args : [];
+      let result: Result<unknown>;
+      if (!IPC_WHITELIST.has(channel)) {
+        result = err(ErrorCodes.NOT_FOUND, `IPC channel not allowed: ${channel}`);
+      } else if (!invoker) {
+        result = err(ErrorCodes.INTERNAL, "IPC handlers are not registered yet");
+      } else {
+        result = await invoker(channel, args);
+      }
+      const entry = usage.get(channel) ?? { ok: 0, fail: 0 };
+      if (result.ok) entry.ok += 1;
+      else {
+        entry.fail += 1;
+        entry.lastError = result.error.message.slice(0, 200);
+      }
+      usage.set(channel, entry);
+      scheduleFlush();
+      let frame: string;
+      try {
+        frame = JSON.stringify({ type: "result", id: message.id, result });
+      } catch (error) {
+        frame = JSON.stringify({
+          type: "result",
+          id: message.id,
+          result: err(ErrorCodes.INTERNAL, `result is not JSON-serializable: ${String(error)}`),
+        });
+      }
+      if (socket.readyState === socket.OPEN) socket.send(frame);
+    });
+  });
+}

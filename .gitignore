@@ -59,3 +59,5 @@ electron.vite.config.*.mjs
 
 .playwright-cli
 worktrees
+apps/desktop/dist-web/
+

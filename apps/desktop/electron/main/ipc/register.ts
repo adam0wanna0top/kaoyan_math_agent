@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { dialog, shell, type BrowserWindow, type IpcMain, type IpcMainInvokeEvent } from "electron";
 import { err, ErrorCodes, IPC, ok, type LifecycleDialogChoice, type ModelInfo, type Result } from "@pi-desktop/shared";
 import type { AgentHostBridge } from "../agent-host-bridge";
+import { setDevWebBridgeInvoker } from "../dev-web-bridge";
 import type { AgentSidecar } from "../agent-sidecar";
 import type { HostProcess } from "../host-process";
 import { ROUTE_LOCAL, type BackendRouter } from "../remote/backend-router";
@@ -631,6 +632,20 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
     }
     return handler(...args);
   };
+  // iPad port (P0): the dev web bridge reaches the same handlers, Result-wrapped
+  // like ipcMain.handle. Channels registered with handleWithEvent need a real
+  // sender and are not reachable this way.
+  setDevWebBridgeInvoker((channel, args) =>
+    wrap(async () => {
+      const handler = ipcHandlers.get(channel);
+      if (!handler) {
+        throw Object.assign(new Error(`not reachable over the dev web bridge: ${channel}`), {
+          errorCode: ErrorCodes.NOT_FOUND,
+        });
+      }
+      return handler(...args);
+    }),
+  );
 
   registerLanWebUiIpc({
     registrar,

@@ -1,0 +1,15 @@
+[package]
+name = "host-core-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "C ABI for embedding host-core in a mobile app (iPad)"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+host-core = { path = "../host-core" }
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"

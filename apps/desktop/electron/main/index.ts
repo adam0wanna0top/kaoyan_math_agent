@@ -1,4 +1,5 @@
 import { createBackgroundContinuationCoordinator } from "./runtime/background-continuations";
+import { forwardToDevWebBridge, startDevWebBridge } from "./dev-web-bridge";
 import {
   app,
   BrowserWindow,
@@ -499,6 +500,7 @@ function sendToRenderer(channel: string, payload: unknown) {
     foregroundCacheWarming.notePluginChanged(payload);
   }
   if (!IPC_WHITELIST.has(channel)) return;
+  forwardToDevWebBridge(channel, payload);
   const window = mainState.mainWindow;
   if (
     !window ||
@@ -520,6 +522,7 @@ function sendToRenderer(channel: string, payload: unknown) {
 }
 
 installInsecureEndpointNotice(sendToRenderer);
+startDevWebBridge((message) => logger.app("runtime", "info", message));
 
 applicationLifecycle = createApplicationLifecycle({
   getRunningSessionIds: () => activeTurns.keys(),

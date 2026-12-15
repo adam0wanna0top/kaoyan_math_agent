@@ -233,12 +233,14 @@ fn is_transient_io_error(error: &io::Error) -> bool {
 /// a request, and must not be buffered into memory line by line.
 const MAX_STDIN_LINE_BYTES: u64 = 64 * 1024 * 1024;
 
-fn spawn_stdin_reader(tx: mpsc::UnboundedSender<StdinEvent>) -> io::Result<thread::JoinHandle<()>> {
+fn spawn_stdin_reader(
+    tx: mpsc::UnboundedSender<StdinEvent>,
+    input: Box<dyn Read + Send>,
+) -> io::Result<thread::JoinHandle<()>> {
     thread::Builder::new()
         .name("pi-host-stdin".into())
         .spawn(move || {
-            let stdin = io::stdin();
-            let mut reader = StdBufReader::new(stdin.lock());
+            let mut reader = StdBufReader::new(input);
             let mut line = String::new();
 
             loop {
@@ -333,12 +335,12 @@ fn write_stdout_message(writer: &mut impl Write, message: &str) -> io::Result<()
 fn spawn_stdout_writer(
     mut rx: mpsc::UnboundedReceiver<String>,
     done_tx: oneshot::Sender<Option<String>>,
+    output: Box<dyn Write + Send>,
 ) -> io::Result<thread::JoinHandle<()>> {
     thread::Builder::new()
         .name("pi-host-stdout".into())
         .spawn(move || {
-            let stdout = io::stdout();
-            let mut writer = stdout.lock();
+            let mut writer = output;
             let mut writer_error = None;
 
             while let Some(message) = rx.blocking_recv() {
@@ -353,6 +355,16 @@ fn spawn_stdout_writer(
 }
 
 pub async fn serve(state: Arc<Mutex<AppState>>) -> Result<()> {
+    serve_io(state, Box::new(io::stdin()), Box::new(io::stdout())).await
+}
+
+/// Serve the same NDJSON JSON-RPC protocol over any byte stream pair. The
+/// desktop host uses stdio; an embedded host (iPad) passes a socket.
+pub async fn serve_io(
+    state: Arc<Mutex<AppState>>,
+    input: Box<dyn Read + Send>,
+    output: Box<dyn Write + Send>,
+) -> Result<()> {
     let (tx, rx) = mpsc::unbounded_channel::<String>();
     // Keep request tasks bounded as well as tool executions. Tool calls have
     // their own class/session budgets below; this cap protects the host from
@@ -366,7 +378,7 @@ pub async fn serve(state: Arc<Mutex<AppState>>) -> Result<()> {
     // these two dedicated threads instead report startup errors or stop on a
     // closed pipe without taking down the async request dispatcher.
     let (writer_done_tx, mut writer_done_rx) = oneshot::channel::<Option<String>>();
-    let _writer = spawn_stdout_writer(rx, writer_done_tx)
+    let _writer = spawn_stdout_writer(rx, writer_done_tx, output)
         .map_err(|error| anyhow!("host stdout writer unavailable: {error}"))?;
     // Electron's RegisterHotKey cannot claim Windows' Alt+Space system-menu
     // chord. Keep the native fallback beside the host transport so it remains
@@ -394,7 +406,7 @@ pub async fn serve(state: Arc<Mutex<AppState>>) -> Result<()> {
         })
     };
     let (input_tx, mut input_rx) = mpsc::unbounded_channel::<StdinEvent>();
-    let _stdin_reader = match spawn_stdin_reader(input_tx) {
+    let _stdin_reader = match spawn_stdin_reader(input_tx, input) {
         Ok(handle) => handle,
         Err(error) => {
             drop(tx);
