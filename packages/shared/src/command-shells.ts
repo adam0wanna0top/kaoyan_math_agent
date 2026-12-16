@@ -4,6 +4,9 @@ export const COMMAND_SHELL_IDS = [
   "cmd",
   "git-bash",
   "bash",
+  // iPad: no command shell exists. Sessions run without the Bash tool
+  // ("learning mode"); host-core refuses any shell execution.
+  "none",
 ] as const;
 
 export type CommandShellId = (typeof COMMAND_SHELL_IDS)[number];
@@ -75,8 +78,14 @@ export function commandShellDialect(id: CommandShellId): CommandShellDialect {
       return "cmd";
     case "git-bash":
     case "bash":
+    case "none":
       return "posix";
   }
+}
+
+/** True for the iPad's shell-less sessions, which get no Bash tool. */
+export function isShellless(option: Pick<CommandShellOption, "id"> | null | undefined): boolean {
+  return option?.id === "none";
 }
 
 export function isCommandShellOption(value: unknown): value is CommandShellOption {

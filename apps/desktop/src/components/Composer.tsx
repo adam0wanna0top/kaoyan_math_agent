@@ -65,6 +65,7 @@ import { useVoiceInput } from "../features/voice/useVoiceInput";
 import { ComposerToolbar } from "../features/chat/composer/ComposerToolbar";
 import { ComposerStatus } from "../features/chat/composer/ComposerStatus";
 import { useComposerPlaceholder } from "../hooks/useComposerPlaceholder";
+import { isTouchShell } from "../lib/touch-shell";
 
 const EMPTY_QUEUED_PROMPTS: QueuedPrompt[] = [];
 
@@ -303,11 +304,14 @@ export function Composer({
         shortcutPlatform === "darwin" ? "" : "+",
       )
     : t("settings.shortcutUnbound");
-  const compactHintKeys = [
-    "chat.placeholderPluginShortcut",
-    "chat.placeholderPluginPurpose",
-    "chat.placeholderFunctionalHint",
-  ] as const;
+  // The iPad app has no plugin launcher shortcut to advertise.
+  const compactHintKeys = isTouchShell()
+    ? (["chat.placeholderFunctionalHint"] as const)
+    : ([
+        "chat.placeholderPluginShortcut",
+        "chat.placeholderPluginPurpose",
+        "chat.placeholderFunctionalHint",
+      ] as const);
   const compactHintKey = compactHintKeys[composerPlaceholder.compactIndex % compactHintKeys.length];
   const compactHintText = t(compactHintKey, { shortcut: shortcutLabel });
   const runtimeMetrics = composerPlaceholder.metrics;

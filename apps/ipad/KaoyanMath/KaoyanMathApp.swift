@@ -9,88 +9,104 @@ struct KaoyanMathApp: App {
     }
 }
 
-/// The renderer fills the screen; the P0 probes run in the background and
-/// open from the 诊断 button.
-struct RootView: View {
-    @State private var showProbe = false
+/// Where the renderer's bridge connects: the host inside this app, or — for
+/// debugging against a desktop PI-Desktop on the Mac — the launch argument
+/// `-bridgeUrl ws://127.0.0.1:<port>`, which skips starting the embedded host.
+enum Backend {
+    case embedded(Result<MobileHost.Started, Error>)
+    case external(String)
 
-    /// Dev bridge on the Mac (simulator shares localhost). Override with the
-    /// launch argument `-bridgeUrl <ws url>`.
-    private var bridgeUrl: String {
-        UserDefaults.standard.string(forKey: "bridgeUrl") ?? "ws://127.0.0.1:18766"
-    }
+    static let current: Backend = {
+        if let url = UserDefaults.standard.string(forKey: "bridgeUrl") {
+            return .external(url)
+        }
+        return .embedded(Result { try MobileHost.start() })
+    }()
 
-    var body: some View {
-        RendererWebView(bridgeUrl: bridgeUrl)
-            .ignoresSafeArea()
-            .overlay(alignment: .bottomTrailing) {
-                Button("诊断") { showProbe = true }
-                    .buttonStyle(.borderedProminent)
-                    .padding()
-            }
-            .sheet(isPresented: $showProbe) { ProbeView() }
+    var bridgeURL: String? {
+        switch self {
+        case .external(let url): return url
+        case .embedded(.success(let started)): return started.bridgeURL
+        case .embedded(.failure): return nil
+        }
     }
 }
 
-/// P0 diagnostics screen: V3 (embedded Rust host-core) and V2 (embedded Node).
-struct ProbeView: View {
-    @State private var v3 = "正在启动 host-core…"
-    @State private var v2 = "等待启动 Node…"
+struct RootView: View {
+    @State private var showDiagnostics = false
 
-    /// Mock OpenAI-compatible endpoint on the Mac (simulator shares localhost).
-    /// Override with launch argument `-v2BaseUrl <url>`.
-    private var v2BaseUrl: String {
-        UserDefaults.standard.string(forKey: "v2BaseUrl") ?? "http://127.0.0.1:18765"
+    var body: some View {
+        Group {
+            if let url = Backend.current.bridgeURL {
+                RendererWebView(bridgeUrl: url)
+                    .ignoresSafeArea(.container, edges: .bottom)
+                    .background(Color.black.ignoresSafeArea())
+            } else {
+                DiagnosticsView()
+            }
+        }
+        #if DEBUG
+        .overlay(alignment: .bottomTrailing) {
+            Button {
+                showDiagnostics = true
+            } label: {
+                Image(systemName: "stethoscope")
+            }
+            .buttonStyle(.bordered)
+            .opacity(0.6)
+            .padding(.trailing, 8)
+            .padding(.bottom, 64)
+        }
+        .sheet(isPresented: $showDiagnostics) { DiagnosticsView() }
+        #endif
     }
+}
+
+/// What started, on which ports, and the tail of the embedded host's log.
+struct DiagnosticsView: View {
+    @State private var logTail = ""
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                section("V3 · Rust host-core", v3)
-                section("V2 · 内嵌 Node + pi agent", v2)
+                Text("内嵌后端").font(.headline)
+                Text(summary)
+                    .font(.system(.footnote, design: .monospaced))
+                    .textSelection(.enabled)
+                Text("日志（最后 80 行）").font(.headline)
+                Text(logTail.isEmpty ? "（暂无）" : logTail)
+                    .font(.system(.caption2, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding()
         }
         .task {
-            v3 = await Task.detached { HostCoreProbe.run() }.value
-        }
-        .task {
-            await runV2()
-        }
-    }
-
-    private func section(_ title: String, _ body: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.headline)
-            Text(body)
-                .font(.system(.footnote, design: .monospaced))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func runV2() async {
-        guard let project = Bundle.main.url(forResource: "nodejs-project", withExtension: nil) else {
-            v2 = "FAIL: nodejs-project 不在应用包里"
-            return
-        }
-        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let report = docs.appendingPathComponent("v2-probe.json")
-        try? FileManager.default.removeItem(at: report)
-        let launchedAt = Date()
-        NodeRunner.start(
-            script: project.appendingPathComponent("entry.mjs").path,
-            arguments: [report.path, v2BaseUrl]
-        )
-        for _ in 0..<240 {
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            guard let text = try? String(contentsOf: report, encoding: .utf8) else { continue }
-            let elapsed = Int(Date().timeIntervalSince(launchedAt) * 1000)
-            v2 = "从启动 Node 到现在: \(elapsed) ms\n" + text
-            if text.contains("\"stage\": \"done\"") || text.contains("\"stage\": \"failed\"") || text.contains("\"stage\": \"crashed\"") {
-                return
+            while !Task.isCancelled {
+                logTail = Self.readLogTail()
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
         }
-        v2 += "\nTIMEOUT"
+    }
+
+    private var summary: String {
+        switch Backend.current {
+        case .external(let url):
+            return "连接外部后端：\(url)"
+        case .embedded(.failure(let error)):
+            return "启动失败：\(error)"
+        case .embedded(.success(let started)):
+            return """
+            host-core 端口：\(started.hostCorePort)
+            界面桥端口：\(started.bridgePort)
+            数据目录：\(started.dataDir.path)
+            """
+        }
+    }
+
+    private static func readLogTail() -> String {
+        guard case .embedded(.success(let started)) = Backend.current,
+              let text = try? String(contentsOf: started.logFile, encoding: .utf8) else { return "" }
+        return text.split(separator: "\n", omittingEmptySubsequences: false).suffix(80).joined(separator: "\n")
     }
 }

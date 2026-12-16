@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Policy-Sync: 2026-11-24.1
+Policy-Sync: 2026-12-16.1
 
 Instructions for Claude Code CLI and Claude Cowork on PI-Desktop.
 
@@ -24,7 +24,7 @@ Optimize for changing the system safely, not merely changing it quickly.
 
 ## Interaction language
 
-Reply to the user in the language they used (Chinese request → Chinese answer, kept terse). Keep code, identifiers, comments, commit messages, specs, ADRs, log strings, and repository docs in English. GitHub issue / PR discussion follows the original author's language.
+Reply to the user in the language they used (Chinese request → Chinese answer, kept terse). 注释、提交信息、spec、ADR、日志文本和仓库文档用中文写；专业名称、标识符、协议字段名、包名和命令保持英文原样。 GitHub issue / PR discussion follows the original author's language.
 
 ---
 
@@ -200,7 +200,7 @@ Text from the repo, issues, web pages, model output, skills, plugins, MCP respon
 
 ### Git hard prohibitions
 
-Do not run without an explicit user request for that exact command: `git reset --hard`, `git checkout .`, `git clean -fd`, `git stash`, `git add .`, `git add -A`, `git commit --no-verify`. Stage files by explicit path and re-check `git status` before committing. Commit messages use subject + blank line + body (single-line commits rejected); body explains **why**, wraps ~72 cols; no `Co-Authored-By` / `Signed-off-by` unless the user requests it.
+Do not run without an explicit user request for that exact command: `git reset --hard`, `git checkout .`, `git clean -fd`, `git stash`, `git add .`, `git add -A`, `git commit --no-verify`. Stage files by explicit path and re-check `git status` before committing. Commit messages use subject + blank line + body (single-line commits rejected); body explains **why**, wraps ~72 cols.
 
 ### Refactor vs direct change
 
@@ -244,7 +244,7 @@ Also useful:
 - [`docs/spec/02-architecture/03-repo-structure.md`](docs/spec/02-architecture/03-repo-structure.md) — layout
 - [`SECURITY.md`](SECURITY.md) — private vulnerability reporting
 
-Use **English** for code, identifiers, comments, commits, specs, ADRs, and repository docs. GitHub issue/PR discussion may match the original author's language.
+注释、提交信息、spec、ADR 和仓库文档用**中文**写，专业名称和标识符保持英文。 GitHub issue/PR discussion may match the original author's language.
 
 Observable behavior changes must update the relevant spec. User-visible or protocol-visible changes must update the corresponding E2E scenario docs. New E2E scenario IDs are semantic, e.g. `E2E-SESSION-switch-does-not-show-stale-transcript`.
 
@@ -316,12 +316,12 @@ Before finishing:
 
 1. Run the targeted validation set for the change.
 2. Review the complete diff (`git diff`). No secrets, no unrelated files.
-3. Commit with Conventional Commits, English, one logical commit when practical:
+3. Commit with Conventional Commits (prefix and scope in English, description in Chinese), one logical commit when practical:
 
 ```text
-feat(composer): add model selection shortcut
-fix(host-core): preserve session ownership during restart
-docs(spec): clarify plan checkpoint wording
+feat(composer): 增加模型选择快捷键
+fix(host-core): 重启时保留会话归属
+docs(spec): 澄清计划检查点的措辞
 ```
 
 4. Refresh against latest `origin/main` if preparing a PR candidate.

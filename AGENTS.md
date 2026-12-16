@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Policy-Sync: 2026-11-24.1
+Policy-Sync: 2026-12-16.1
 
 Mandatory rules for AI coding agents working in PI-Desktop.
 
@@ -32,8 +32,8 @@ Optimize for, in order:
 
 - Reply to the user in the language they used. When the request is in
   Chinese, answer in Chinese and keep it terse.
-- Keep code, identifiers, comments, commit messages, specs, ADRs, log
-  strings, protocol field names, and repository documentation in English.
+- 注释、提交信息、spec、ADR、日志文本和仓库文档用中文写；专业名称、
+  标识符、协议字段名、包名和命令保持英文原样。
 - GitHub issue / PR discussion follows the original author's language.
 
 ---
@@ -951,8 +951,6 @@ command.
   `fix(scope): ...`, `refactor(scope): ...`).
 * Body: 1–3 short paragraphs explaining **why**, not a re-listing of
   the diff. Wrap around 72 columns.
-* Do not add `Co-Authored-By` or `Signed-off-by` unless the user
-  requests it.
 * Related issue goes as a trailer after a blank line: `fixes #N` or
   `closes #N`.
 * Do not force-push. If a rebase conflict lands in a file not touched

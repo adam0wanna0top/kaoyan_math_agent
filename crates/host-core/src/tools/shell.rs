@@ -26,6 +26,10 @@ pub const PWSH_ID: &str = "windows-pwsh";
 pub const CMD_ID: &str = "cmd";
 pub const GIT_BASH_ID: &str = "git-bash";
 pub const BASH_ID: &str = "bash";
+/// iPad: apps cannot run a shell, so the only choice is "none". Sessions then
+/// run without the Bash tool, and any shell execution is refused.
+pub const NONE_ID: &str = "none";
+const NONE_LABEL: &str = "无命令行（iPad 学习模式）";
 
 pub const SHELL_MISSING_GUIDANCE: &str =
     "No usable command shell was found. Install or enable a supported shell and try again.";
@@ -87,6 +91,9 @@ pub fn current_platform() -> ShellPlatform {
 }
 
 pub fn default_shell_id() -> &'static str {
+    if cfg!(target_os = "ios") {
+        return NONE_ID;
+    }
     match current_platform() {
         ShellPlatform::Windows => WINDOWS_POWERSHELL_ID,
         ShellPlatform::Unix => BASH_ID,
@@ -96,7 +103,7 @@ pub fn default_shell_id() -> &'static str {
 pub fn is_known_shell_id(id: &str) -> bool {
     matches!(
         id,
-        WINDOWS_POWERSHELL_ID | PWSH_ID | CMD_ID | GIT_BASH_ID | BASH_ID
+        WINDOWS_POWERSHELL_ID | PWSH_ID | CMD_ID | GIT_BASH_ID | BASH_ID | NONE_ID
     )
 }
 
@@ -106,7 +113,7 @@ pub fn dialect_for_id(id: &str) -> Option<&'static str> {
         // dialect stays `powershell` while the pinned ID keeps them distinct.
         WINDOWS_POWERSHELL_ID | PWSH_ID => Some("powershell"),
         CMD_ID => Some("cmd"),
-        GIT_BASH_ID | BASH_ID => Some("posix"),
+        GIT_BASH_ID | BASH_ID | NONE_ID => Some("posix"),
         _ => None,
     }
 }
@@ -161,6 +168,9 @@ pub fn catalog_for_platform(
 /// Resolve the current platform's catalog. Every call probes the environment
 /// again; no executable path or invocation argument is part of the catalog.
 pub fn catalog(configured_id: Option<&str>) -> ShellCatalog {
+    if cfg!(target_os = "ios") {
+        return shellless_catalog();
+    }
     let platform = current_platform();
     catalog_for_platform(platform, configured_id, |id| {
         resolve_shell_for_platform(platform, id).is_ok()
@@ -171,11 +181,31 @@ pub fn resolve_shell(id: &str) -> Result<ResolvedShell, String> {
     resolve_shell_for_platform(current_platform(), id)
 }
 
+/// The iPad catalog: the shell-less "none" choice only.
+pub fn shellless_catalog() -> ShellCatalog {
+    let none = ShellOption {
+        id: NONE_ID.into(),
+        label: NONE_LABEL.into(),
+        dialect: "posix".into(),
+        available: true,
+        is_default: true,
+    };
+    ShellCatalog {
+        configured_id: NONE_ID.into(),
+        effective: Some(none.clone()),
+        fallback: false,
+        choices: vec![none],
+    }
+}
+
 pub fn resolve_shell_for_platform(
     platform: ShellPlatform,
     id: &str,
 ) -> Result<ResolvedShell, String> {
     dialect_for_id(id).ok_or_else(|| format!("unknown command shell id '{id}'"))?;
+    if id == NONE_ID {
+        return Err("this device has no command shell (iPad learning mode)".into());
+    }
 
     match platform {
         ShellPlatform::Windows => match id {

@@ -34,8 +34,23 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
 
 /// The PI-Desktop React renderer in a web view. `bridgeUrl` is where its
 /// `window.piDesktop` WebSocket bridge connects.
+///
+/// The page lays itself out like a desktop window (fixed-height panes with
+/// their own scrolling), so the web view's own scroll view must never move:
+/// when the keyboard appears SwiftUI shrinks the view to the space above it
+/// instead, and the page re-lays out to the new height.
 struct RendererWebView: UIViewRepresentable {
     let bridgeUrl: String
+
+    final class Coordinator: NSObject, UIScrollViewDelegate {
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            if scrollView.contentOffset != .zero { scrollView.contentOffset = .zero }
+        }
+
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? { nil }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -44,6 +59,9 @@ struct RendererWebView: UIViewRepresentable {
         let view = WKWebView(frame: .zero, configuration: config)
         view.isInspectable = true
         view.scrollView.contentInsetAdjustmentBehavior = .never
+        view.scrollView.isScrollEnabled = false
+        view.scrollView.bounces = false
+        view.scrollView.delegate = context.coordinator
         view.isOpaque = false
         view.backgroundColor = .black
         var components = URLComponents(string: "\(BundleSchemeHandler.scheme)://app/index.web.html")!

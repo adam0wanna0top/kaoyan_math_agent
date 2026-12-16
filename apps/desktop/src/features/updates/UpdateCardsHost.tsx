@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
+import { isTouchShell } from "../../lib/touch-shell";
 import { useAppStore } from "../../stores/app-store";
 import { useAppDialogLayer } from "../app/app-dialog-layer";
 import { useStartupGuideRequest } from "../startup/startup-guide-request";
@@ -60,7 +61,10 @@ export function UpdateCardsHost({ active }: { active: boolean }) {
   useEffect(() => {
     if (!active || decided.current) return;
     decided.current = true;
-    if (suppressed || window.__PI_CAPTURE__) return;
+    // The iPad shell ships its own product on top of these desktop releases,
+    // so their launch-time cards would describe changes its users never had;
+    // Settings → About can still replay them.
+    if (suppressed || window.__PI_CAPTURE__ || isTouchShell()) return;
     const next = nextUpdateCardRelease(
       RELEASE_UPDATE_CARDS,
       loadUpdateCardsRecord().shownIds,

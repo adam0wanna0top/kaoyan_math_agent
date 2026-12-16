@@ -1,4 +1,4 @@
-import { appendLocalFileReferenceContext } from "@pi-desktop/shared";
+import { appendLocalFileReferenceContext, isShellless } from "@pi-desktop/shared";
 import { buildJobTools } from "./background-job-tools.js";
 import {
   MAX_MUTATION_RECOVERY_FAILURES, BASH_PATCH_FAILURE_KEY,
@@ -2242,10 +2242,13 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
         : []),
       // Editing workflow.
       `Editing workflow: inside the advertised workspace, use Edit for small, uniquely anchored changes and Write for new files or intentional whole-file rewrites. Never modify the same path concurrently. Do not use shell apply_patch, git apply, patch, or hand-edited unified-diff files. On failure, diagnose the cause, refresh content or anchors with Read or a complete tool-provided reveal when needed, and correct the payload before retrying. After three failed edit attempts on the same path in one user turn, stop editing that path, report the exact error, and continue unblocked work. For an authorized worktree outside the advertised workspace, use a guarded, deterministic Bash edit that aborts on unexpected content, then verify the diff.`,
-      // Shell dialect and scratch variable are selected by host-core.
-      commandShellGuidance(this.commandShell),
+      // Shell dialect and scratch variable are selected by host-core. iPad
+      // sessions have no shell at all (learning mode).
+      isShellless(this.commandShell)
+        ? "This device has no command shell: there is no Bash tool and no way to run programs or commands. Work with the remaining tools and answer directly."
+        : commandShellGuidance(this.commandShell),
       // Session scratch directory (D114).
-      ...(this.scratchDir
+      ...(this.scratchDir && !isShellless(this.commandShell)
         ? [
             `Store ad-hoc temporary and intermediate files in the session scratch directory using ${shellScratchVariable(this.commandShell)}. Workspace writes must be task-related project files or required toolchain outputs. Scratch persists across turns and is deleted with the session.`,
           ]
@@ -4370,6 +4373,14 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
           ]
         : ["Read", "Glob", "Grep", "BrowserPreview", "Bash", "Write", "Edit"];
     if (agentLevel) tools.push("PluginScaffold", "PluginPack", "GenerateImages");
+    // iPad learning mode: no shell, so no Bash; plugin authoring needs a
+    // desktop, so its tools go too.
+    if (isShellless(this.commandShell)) {
+      for (const name of ["Bash", "PluginCheck", "PluginScaffold", "PluginPack"]) {
+        const index = tools.indexOf(name);
+        if (index >= 0) tools.splice(index, 1);
+      }
+    }
     // Scheduled tasks and computer use belong to the builtin Agent mode
     // itself; the Host refuses them in every other mode.
     if (agentLevel && this.modeState.offersAgentModeOnlyTools()) {

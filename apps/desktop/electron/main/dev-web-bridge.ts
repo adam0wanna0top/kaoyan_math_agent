@@ -1,10 +1,13 @@
 /**
- * Development-only WebSocket bridge for the iPad port (P0 / V1).
+ * WebSocket bridge for the iPad port.
  *
  * Lets a renderer running outside Electron (the iPad app's WKWebView) reach
- * this process's IPC handlers. Off unless `PI_DESKTOP_DEV_WEB_BRIDGE_PORT` is
- * set; binds 127.0.0.1 only; has no authentication, so never enable it on a
- * machine others can log into.
+ * this process's IPC handlers: on the Mac for development, and inside the iPad
+ * app where this main process runs headless in embedded Node. Off unless
+ * `PI_DESKTOP_DEV_WEB_BRIDGE_PORT` is set; binds 127.0.0.1 only. When
+ * `PI_DESKTOP_DEV_WEB_BRIDGE_TOKEN` is set (always, on iPad) a client must
+ * connect with `?token=<token>`; without it there is no authentication, so
+ * never enable the bridge on a machine others can log into.
  *
  * Wire format (JSON text frames):
  *   client → { type: "invoke", id, channel, args }
@@ -14,7 +17,9 @@
  * It also records which channels the web renderer used and whether they
  * worked, to `PI_DESKTOP_DEV_WEB_BRIDGE_LOG` (JSON), as the P1 channel list.
  */
+import { timingSafeEqual } from "node:crypto";
 import { writeFileSync } from "node:fs";
+import type { IncomingMessage } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import { err, ErrorCodes, type Result } from "@pi-desktop/shared";
 import { IPC_WHITELIST } from "@pi-desktop/shared/protocol";
@@ -64,9 +69,20 @@ function scheduleFlush(): void {
 export function startDevWebBridge(log: (message: string) => void): void {
   const port = Number(process.env.PI_DESKTOP_DEV_WEB_BRIDGE_PORT);
   if (!Number.isInteger(port) || port <= 0) return;
-  const server = new WebSocketServer({ host: "127.0.0.1", port });
-  server.on("listening", () => log(`dev web bridge listening on ws://127.0.0.1:${port}`));
-  server.on("error", (error) => log(`dev web bridge error: ${String(error)}`));
+  const token = process.env.PI_DESKTOP_DEV_WEB_BRIDGE_TOKEN ?? "";
+  const server = new WebSocketServer({
+    host: "127.0.0.1",
+    port,
+    verifyClient: ({ req }: { req: IncomingMessage }) => {
+      if (!token) return true;
+      const presented = new URL(req.url ?? "/", "ws://127.0.0.1").searchParams.get("token") ?? "";
+      const a = Buffer.from(presented);
+      const b = Buffer.from(token);
+      return a.length === b.length && timingSafeEqual(a, b);
+    },
+  });
+  server.on("listening", () => log(`web bridge listening on ws://127.0.0.1:${port}${token ? " (token required)" : ""}`));
+  server.on("error", (error) => log(`web bridge error: ${String(error)}`));
   server.on("connection", (socket) => {
     clients.add(socket);
     socket.on("close", () => clients.delete(socket));

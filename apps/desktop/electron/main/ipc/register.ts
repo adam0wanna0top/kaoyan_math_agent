@@ -243,10 +243,14 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
       }),
     );
   };
+  // Sender-aware handlers, kept so the web bridge can call them as the main
+  // window (iPad port).
+  const eventHandlers = new Map<string, (event: IpcMainInvokeEvent, ...args: any[]) => Promise<any>>();
   const handleWithEvent = (
     channel: string,
     fn: (event: IpcMainInvokeEvent, ...args: any[]) => Promise<any>,
   ) => {
+    eventHandlers.set(channel, fn);
     ipcMain.handle(channel, async (event, ...args) =>
       wrap(() => fn(event, ...args)),
     );
@@ -632,18 +636,22 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
     }
     return handler(...args);
   };
-  // iPad port (P0): the dev web bridge reaches the same handlers, Result-wrapped
-  // like ipcMain.handle. Channels registered with handleWithEvent need a real
-  // sender and are not reachable this way.
+  // iPad port: the web bridge reaches the same handlers, Result-wrapped like
+  // ipcMain.handle. Sender-aware handlers run as if the main window sent the
+  // call, because the bridge's only client is the app's own renderer.
   setDevWebBridgeInvoker((channel, args) =>
     wrap(async () => {
       const handler = ipcHandlers.get(channel);
-      if (!handler) {
-        throw Object.assign(new Error(`not reachable over the dev web bridge: ${channel}`), {
-          errorCode: ErrorCodes.NOT_FOUND,
-        });
+      if (handler) return handler(...args);
+      const eventHandler = eventHandlers.get(channel);
+      const contents = getMainWindow()?.webContents;
+      if (eventHandler && contents) {
+        const event = { sender: contents, senderFrame: contents.mainFrame, frameId: 0, processId: 0 };
+        return eventHandler(event as unknown as IpcMainInvokeEvent, ...args);
       }
-      return handler(...args);
+      throw Object.assign(new Error(`not reachable over the web bridge: ${channel}`), {
+        errorCode: ErrorCodes.NOT_FOUND,
+      });
     }),
   );
 
