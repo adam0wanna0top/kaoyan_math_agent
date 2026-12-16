@@ -28,8 +28,13 @@ const AUTH_TIMEOUT: Duration = Duration::from_secs(5);
 /// its first line. Returns the loopback TCP port, or 0 on failure. Connections
 /// are served one at a time; each gets a freshly opened state over the same
 /// data dir.
+///
+/// # Safety
+///
+/// `data_dir` and `token` must each be NULL or point to a valid
+/// NUL-terminated string that stays alive for the duration of the call.
 #[no_mangle]
-pub extern "C" fn pi_host_core_start(data_dir: *const c_char, token: *const c_char) -> u16 {
+pub unsafe extern "C" fn pi_host_core_start(data_dir: *const c_char, token: *const c_char) -> u16 {
     if data_dir.is_null() || token.is_null() {
         return 0;
     }
@@ -146,8 +151,13 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 /// `requests_json` (NDJSON, one request per line), and return every line the
 /// host writes until each request id has a response. The caller frees the
 /// returned string with [`pi_host_core_free_string`]. Returns NULL on failure.
+///
+/// # Safety
+///
+/// `token` and `requests_ndjson` must each be NULL or point to a valid
+/// NUL-terminated string that stays alive for the duration of the call.
 #[no_mangle]
-pub extern "C" fn pi_host_core_roundtrip(
+pub unsafe extern "C" fn pi_host_core_roundtrip(
     port: u16,
     token: *const c_char,
     requests_ndjson: *const c_char,
@@ -192,8 +202,8 @@ fn roundtrip(port: u16, token: &str, requests: &str) -> std::io::Result<String> 
                 return Ok(output);
             }
             output.push_str(&buf);
-            let is_response = buf.contains("\"id\"")
-                && (buf.contains("\"result\"") || buf.contains("\"error\""));
+            let is_response =
+                buf.contains("\"id\"") && (buf.contains("\"result\"") || buf.contains("\"error\""));
             if is_response {
                 break;
             }
@@ -203,8 +213,13 @@ fn roundtrip(port: u16, token: &str, requests: &str) -> std::io::Result<String> 
 }
 
 /// Free a string returned by this library.
+///
+/// # Safety
+///
+/// `value` must be NULL or a pointer previously returned by this library that
+/// has not been freed yet.
 #[no_mangle]
-pub extern "C" fn pi_host_core_free_string(value: *mut c_char) {
+pub unsafe extern "C" fn pi_host_core_free_string(value: *mut c_char) {
     if !value.is_null() {
         drop(unsafe { std::ffi::CString::from_raw(value) });
     }
