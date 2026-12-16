@@ -1,18 +1,24 @@
-# apps/ipad — iPad 应用壳（P0 原型）
+# apps/ipad — iPad 应用
 
-把 PI-Desktop 改造成 iPad 应用的原生壳。设计方案见产品文档仓库的 `docs/ipad-port-design.md`。
+把 PI-Desktop 改造成 iPad 应用。设计方案见产品文档仓库的 `docs/ipad-port-design.md`。
 
-目前是 P0 技术验证阶段的原型，包含三部分：
+目前完成了 P1：应用在 iPad 内部独立运行，不需要 Mac。界面、内嵌 Node、Rust host-core 都在应用进程里：
 
 | 部分 | 作用 | 代码 |
 |---|---|---|
-| 界面 | 在 WKWebView 里加载 PI-Desktop 的 React 界面，通过 `pi-app://` 自定义协议提供静态文件 | `KaoyanMath/WebShell.swift` |
-| Rust host-core | 链接 `crates/host-core-ffi` 静态库，在应用进程内启动 host-core，监听本机端口 | `KaoyanMath/HostCoreProbe.swift` |
-| 内嵌 Node | 用 nodejs-mobile 运行 `nodejs-project/` 里的脚本 | `KaoyanMath/NodeRunner.swift` |
+| Swift 壳 | 生成两枚随机令牌，启动 host-core 和内嵌 Node，再用 WKWebView 加载界面 | `KaoyanMath/KaoyanMathApp.swift`、`KaoyanMath/MobileHost.swift` |
+| 界面 | PI-Desktop 的 React 界面，通过 `pi-app://` 自定义协议提供静态文件，经 WebSocket 桥连本机 | `KaoyanMath/WebShell.swift` |
+| 内嵌 Node | nodejs-mobile（Node 24）原样运行 PI-Desktop 桌面版主进程的构建产物 | `KaoyanMath/NodeRunner.swift`、`mobile-host/` |
+| Rust host-core | `crates/host-core-ffi` 静态库，在应用进程内监听本机端口，连接时先校验令牌 | `crates/host-core-ffi` |
 
-右下角"诊断"按钮显示 host-core 与内嵌 Node 的探针结果。
+`mobile-host/` 里是让桌面主进程在 iPad 上跑起来的部分：
 
-**P0 的限制**：界面目前连接的是 Mac 上开发版 PI-Desktop 提供的 WebSocket 桥，还没有连到应用内部的 host-core 和 Node；把三者在 iPad 内连起来是 P1 的工作。
+- `electron-shim.mjs`：Electron 替身。主进程用到 Electron 的地方由它接住，没专门实现的接口返回空的假对象。
+- `updater-shim.mjs`：`electron-updater` 的替身。
+- `mobile-main.mjs`：内嵌 Node 的入口。设置别名，把主进程启动 host-core 的子进程改成连应用内的本机端口，把 agent-runtime 改成工作线程，其他子进程一律拒绝，然后加载主进程。
+- `smoke.mjs`：测试脚本，经桥走一遍"添加服务 → 建会话 → 发消息 → 读回会话"。
+
+调试版右下角的听诊器按钮显示端口、数据目录和最近的日志。
 
 ## 准备
 
@@ -48,10 +54,10 @@ pnpm install && pnpm --filter "@pi-desktop/desktop^..." build
 (cd apps/desktop && pnpm exec vite build --config vite.web.config.ts) && apps/ipad/scripts/sync-web.sh
 ```
 
-3. 打包内嵌 Node 的探针和 agent-runtime：
+3. 构建桌面主进程和 agent-runtime 打包产物，组装内嵌 Node 运行的目录：
 
 ```bash
-pnpm --filter "@pi-desktop/agent-runtime^..." build && pnpm --filter @pi-desktop/agent-runtime bundle && (cd packages/agent-runtime && ../../node_modules/.bin/esbuild ../../apps/ipad/node-probe/entry.mjs ../../apps/ipad/node-probe/agent.mjs --bundle --splitting --format=esm --platform=node --target=node24 --outdir=../../apps/ipad/KaoyanMath/nodejs-project --out-extension:.js=.mjs --banner:js="import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);") && rm -rf apps/ipad/KaoyanMath/nodejs-project/sidecar && cp -R packages/agent-runtime/dist-bundle apps/ipad/KaoyanMath/nodejs-project/sidecar
+(cd apps/desktop && pnpm exec electron-vite build) && pnpm --filter @pi-desktop/agent-runtime bundle && apps/ipad/scripts/sync-node.sh
 ```
 
 4. 生成 Xcode 工程，然后在 Xcode 里选 iPad 模拟器运行 `KaoyanMath`。Rust 静态库由工程的构建前脚本自动编译。
@@ -60,25 +66,41 @@ pnpm --filter "@pi-desktop/agent-runtime^..." build && pnpm --filter @pi-desktop
 (cd apps/ipad && xcodegen generate) && open apps/ipad/KaoyanMath.xcodeproj
 ```
 
-## 运行时需要的 Mac 端服务
+改了 `apps/desktop` 或 `mobile-host/` 之后，重跑对应的第 2、3 步再构建应用。
 
-模拟器和 Mac 共用 `127.0.0.1`，以下两个服务在 Mac 上运行即可被模拟器访问。
+## 测试
 
-**开发桥**：用独立的数据目录启动开发版 PI-Desktop，并打开桥（默认端口 18766，可在应用启动参数里用 `-bridgeUrl` 修改）：
-
-```bash
-PI_DESKTOP_DATA_DIR=/tmp/pi-ipad-dev PI_DESKTOP_DEV_WEB_BRIDGE_PORT=18766 PI_DESKTOP_DEV_WEB_BRIDGE_LOG=/tmp/pi-ipad-dev-bridge.json pnpm dev
-```
-
-桥只在设置了 `PI_DESKTOP_DEV_WEB_BRIDGE_PORT` 时开启，只监听本机，没有身份验证，不要在别人能登录的机器上打开。`PI_DESKTOP_DEV_WEB_BRIDGE_LOG` 会记录界面用到了哪些通道、是否成功。
-
-**模拟模型服务**（可选）：不想用真实模型密钥时，启动一个 OpenAI 兼容的本机模拟服务，在界面里添加"自定义端点" `http://127.0.0.1:18765/v1`，密钥随便填：
+**模拟模型服务**：不想用真实模型密钥时，在 Mac 上启动一个 OpenAI 兼容的模拟服务。模拟器和 Mac 共用 `127.0.0.1`，在应用里添加"自定义端点" `http://127.0.0.1:18765/v1`，密钥随便填：
 
 ```bash
 node apps/ipad/node-probe/mock-openai.mjs 18765
 ```
 
-内嵌 Node 的探针默认也连这个地址，可用启动参数 `-v2BaseUrl` 修改。
+**冒烟测试**：调试版会把桥的地址（含令牌）写到应用沙盒的 `Library/Application Support/logs/bridge-url.txt`，Mac 上的脚本读它就能连上模拟器里的应用：
+
+```bash
+node apps/ipad/mobile-host/smoke.mjs "$(cat "$(xcrun simctl get_app_container booted dev.kaoyanmath.app data)/Library/Application Support/logs/bridge-url.txt")" http://127.0.0.1:18765/v1
+```
+
+加 `--reuse` 只列出已有会话和服务，用来检查重启后数据还在。
+
+**通道统计**：调试版把界面调用每个通道的成功、失败次数和最后一条错误写到同目录的 `bridge-usage.json`，用来找主进程在 iPad 上答不了的通道。
+
+**Electron 替身覆盖情况**：在 Mac 上运行 `mobile-main.mjs` 时设置 `PI_MOBILE_STUB_REPORT=<文件路径>`，会记录主进程实际碰到了哪些假接口。环境变量的完整列表见 `mobile-main.mjs` 文件头。
+
+**连 Mac 上的 PI-Desktop**（P0 时的做法，仍可用）：用启动参数 `-bridgeUrl ws://127.0.0.1:<端口>` 让界面改连 Mac 上开发版 PI-Desktop 的桥，这时应用不启动内嵌的 host-core 和 Node：
+
+```bash
+PI_DESKTOP_DATA_DIR=/tmp/pi-ipad-dev PI_DESKTOP_DEV_WEB_BRIDGE_PORT=18766 pnpm dev
+```
+
+桥只在设置了 `PI_DESKTOP_DEV_WEB_BRIDGE_PORT` 时开启，只监听本机；设置了 `PI_DESKTOP_DEV_WEB_BRIDGE_TOKEN` 时要求连接带上同样的令牌（iPad 应用内总是设置）。没设令牌时不要在别人能登录的机器上打开。
+
+## 已知问题
+
+- 每次安装或更新应用，iOS 沙盒路径会变，数据库里存的项目路径随之失效，侧边栏会多出一个同名的 workspace 项目。
+- 依赖 Electron `utilityProcess` 的插件（如内置浏览器插件）初始化会超时；全局快捷键注册失败。不影响聊天。
+- 只在模拟器上测过。
 
 ## 目录
 
@@ -86,8 +108,10 @@ node apps/ipad/node-probe/mock-openai.mjs 18765
 project.yml            xcodegen 工程定义（KaoyanMath.xcodeproj 由它生成，不入库）
 KaoyanMath/            Swift 源码与应用资源
   web/                 网页版界面（构建产物，不入库）
-  nodejs-project/      内嵌 Node 运行的脚本（构建产物，不入库）
-node-probe/            内嵌 Node 探针与模拟模型服务的源码
+  nodejs-project/      内嵌 Node 运行的目录（sync-node.sh 组装，不入库）
+mobile-host/           Electron 替身、内嵌 Node 入口、冒烟测试
+node-probe/            模拟模型服务；entry.mjs、agent.mjs 是 P0 的探针，已不再加载
 scripts/sync-web.sh    把网页版界面复制进应用
+scripts/sync-node.sh   组装 nodejs-project
 Vendor/                nodejs-mobile（下载，不入库）
 ```

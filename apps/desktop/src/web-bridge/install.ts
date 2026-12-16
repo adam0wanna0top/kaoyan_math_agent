@@ -87,6 +87,8 @@ const api = {
   onLiveVoicePort: () => () => {},
   channels: IPC,
   platform: "darwin" as NodeJS.Platform,
+  /** iPad app: hide desktop-only affordances (see lib/touch-shell.ts). */
+  touchShell: true,
   locale: navigator.language,
   startupAnimation: null,
   // There is no file system path for a picked file in a web view.

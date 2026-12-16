@@ -16,7 +16,12 @@ http.createServer((req, res) => {
   let body = "";
   req.on("data", (d) => (body += d));
   req.on("end", () => {
-    console.log(new Date().toISOString(), req.method, req.url, body.length, "bytes");
+    let tools = "";
+    try {
+      const names = (JSON.parse(body || "{}").tools ?? []).map((t) => t.function?.name ?? t.name);
+      if (names.length) tools = ` tools=${names.join(",")}`;
+    } catch {}
+    console.log(new Date().toISOString(), req.method, req.url, body.length, "bytes" + tools);
     if (req.url.endsWith("/models")) {
       res.writeHead(200, { "content-type": "application/json" });
       return res.end(JSON.stringify({ object: "list", data: [{ id: "mock-chat", object: "model", owned_by: "mock" }] }));

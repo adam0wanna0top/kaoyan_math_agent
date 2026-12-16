@@ -1,3 +1,4 @@
+import { isTouchShell } from "../../lib/touch-shell";
 /**
  * Pure rules for the app-level modal overlays: the startup guide and the
  * Settings dialog. Only one is on screen at a time, in the fixed priority
@@ -36,7 +37,12 @@ export type StartupGuidePlan = {
  * The guide for the user's current state: users who have not configured a
  * usable model yet get the (skippable) model step first.
  */
-export function startupGuideFor(hasUsableModel: boolean): StartupGuidePlan {
+export function startupGuideFor(
+  hasUsableModel: boolean,
+  touchShell: boolean = isTouchShell(),
+): StartupGuidePlan {
+  // The iPad app has no global shortcut or plugin launcher to teach.
+  if (touchShell) return { audience: hasUsableModel ? "returning" : "new", steps: ["model"] };
   return hasUsableModel
     ? { audience: "returning", steps: ["launcher"] }
     : { audience: "new", steps: ["model", "launcher"] };
@@ -50,7 +56,11 @@ export function startupGuideFor(hasUsableModel: boolean): StartupGuidePlan {
 export function planStartupGuide(input: {
   completedVersion: number;
   hasUsableModel: boolean;
+  touchShell?: boolean;
 }): StartupGuidePlan | null {
   if (input.completedVersion >= STARTUP_GUIDE_VERSION) return null;
-  return startupGuideFor(input.hasUsableModel);
+  const touchShell = input.touchShell ?? isTouchShell();
+  // On iPad the guide only configures a model; nothing to show once one works.
+  if (touchShell && input.hasUsableModel) return null;
+  return startupGuideFor(input.hasUsableModel, touchShell);
 }

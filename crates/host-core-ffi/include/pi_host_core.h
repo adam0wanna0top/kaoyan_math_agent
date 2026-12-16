@@ -5,12 +5,14 @@
 extern "C" {
 #endif
 
-/// Start host-core in-process. Returns the loopback TCP port, 0 on failure.
-uint16_t pi_host_core_start(const char *data_dir);
+/// Start host-core in-process. `token` (at least 16 bytes) must be the first
+/// line every client sends. Returns the loopback TCP port, 0 on failure.
+uint16_t pi_host_core_start(const char *data_dir, const char *token);
 
-/// P0 probe: send NDJSON requests to the host on `port`, return all output
-/// lines. Free the result with pi_host_core_free_string.
-char *pi_host_core_roundtrip(uint16_t port, const char *requests_ndjson);
+/// Diagnostics: send NDJSON requests to the host on `port` (authenticating
+/// with `token`) and return all output lines. Free the result with
+/// pi_host_core_free_string.
+char *pi_host_core_roundtrip(uint16_t port, const char *token, const char *requests_ndjson);
 
 void pi_host_core_free_string(char *value);
 
