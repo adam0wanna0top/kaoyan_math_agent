@@ -454,8 +454,8 @@ Automated coverage: `apps/desktop/test/lan-webui-organization.test.mjs`,
 `lan-webui-archive-admission.test.mjs` (archived-parent read-only, archive/send
 ordering, refused ceiling), `lan-webui-attachments.test.mjs` (HTTP limits,
 scope, file preparation and cleanup), `lan-webui-tool-approvals.test.mjs`
-(device and turn scoping, revocation, one-time decisions), and
-`lan-webui-settings-user-path.test.mjs`
-(isolated Desktop System settings).
+(device and turn scoping, revocation, one-time decisions). 桌面端 System
+设置页的独立 Electron 测试 `lan-webui-settings-user-path.test.mjs` 已删除：
+它在 CI 中因无显示器一直跳过，字体资源加入后已无法构建，目前没有自动化覆盖。
 The phone-size Electron Chromium journey runs separately with
 `pnpm test:e2e:lan-webui` on the Electron-equipped CI runner.

@@ -2560,7 +2560,7 @@ conversation content or credentials. A skipped test remains NOT RUN, not PASS.
 
 ## E2E-ISSUE-1789
 
-Image-model marking explains chat/default-menu exclusion and distinguishes generation from image input. Collapsed model rows retain an image-model badge. Verify marking, help, collapsing, unmarking and restored chat eligibility through `image-model-disclosure-user-path.test.mjs`.
+Image-model marking explains chat/default-menu exclusion and distinguishes generation from image input. Collapsed model rows retain an image-model badge. 原由 `image-model-disclosure-user-path.test.mjs` 验证标记、帮助、折叠、取消标记和恢复聊天可用；该测试在 CI 中一直跳过且断言已与代码不符，已删除，目前需手动验证。
 
 ## E2E-PI-152-kernel-upgrade
 

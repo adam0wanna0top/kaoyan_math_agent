@@ -3690,8 +3690,9 @@ PowerShell-launched fixture; activation must not restore the native outline.
   restores space without resetting the loaded Recent sessions.
 - **Specs linked**: `04-ux/08-component-spec.md`, `04-ux/09-interaction-patterns.md` §9.2
 - **Acceptance**: C, D, Quality
-- **Status**: Renderer coverage in `apps/desktop/test/sidebar-height.test.mjs`.
-  The application menu shortcut and installed Windows build are manual checks.
+- **Status**: 原有渲染测试 `apps/desktop/test/sidebar-height.test.mjs` 在 CI 中
+  一直跳过且已失效，已删除；本场景目前全部手动检查，包括应用菜单快捷键和
+  Windows 安装版。
 
 ## E2E-LAYOUT-sidebar-settings
 
