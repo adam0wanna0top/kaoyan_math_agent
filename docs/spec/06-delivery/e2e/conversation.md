@@ -3214,10 +3214,11 @@ must keep splitting are covered by `markdown-blocks.test.mjs`.
   `04-ux/09-interaction-patterns.md` §2, `05-security/01-security.md` §2, D165
 - **Acceptance**: C (chat & stream), Security, Quality
 - **Milestone**: M5
-- **Status**: Unit-covered (`mermaid-rendering.test.mjs`); README SVG copy/export,
-  theme/source updates, and error recovery covered in isolated Electron
-  (`mermaid-export-user-path.test.mjs`). Remaining rendered security and
-  visual scenario Draft
+- **Status**: Unit-covered (`mermaid-rendering.test.mjs`). README SVG 复制/导出、
+  主题与源码更新、错误恢复原由独立 Electron 测试
+  `mermaid-export-user-path.test.mjs` 覆盖；该测试在 CI 中一直跳过，字体变量
+  改为 `--font-reply` 后已失效，已删除，这部分目前没有自动化覆盖。Remaining
+  rendered security and visual scenario Draft
 
 ## E2E-CHAT-opaque-floating-decision-and-retry-surfaces: Dock, Plan approval, and retry surfaces occlude transcript text
 
