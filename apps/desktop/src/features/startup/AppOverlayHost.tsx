@@ -27,7 +27,7 @@ const StartupGuideDialog = lazy(() =>
 );
 
 /** Whether any configured provider can run a chat model right now. */
-function useHasUsableModel(): boolean {
+export function useHasUsableModel(): boolean {
   const providers = useAppStore((s) => s.providers);
   const providerModels = useAppStore((s) => s.providerModels);
   const imageGeneration = useAppStore((s) => s.settings?.imageGeneration);

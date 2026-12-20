@@ -18,7 +18,23 @@
 - `mobile-main.mjs`：内嵌 Node 的入口。设置别名，把主进程启动 host-core 的子进程改成连应用内的本机端口，把 agent-runtime 改成工作线程，其他子进程一律拒绝，然后加载主进程。
 - `smoke.mjs`：测试脚本，经桥走一遍"添加服务 → 建会话 → 发消息 → 读回会话"。
 
-调试版右下角的听诊器按钮显示端口、数据目录和最近的日志。
+调试版右上角的听诊器按钮显示端口、数据目录和最近的日志。
+
+## 「上岸」第一版（M1：圈了能问）
+
+iPad 上打开应用看到的是「上岸」的书架和讲义页，不再是 PI-Desktop 的聊天界面（设置面板沿用）。需求以产品文档 `product-form.md` 的“第一版只做这些”为准，界面见 `ui-design.md` 和 `design/prototype.html`。
+
+| 部分 | 作用 | 代码 |
+|---|---|---|
+| 入口 | 在 iPad 壳里（或网页地址带 `?surface=study`）用「上岸」界面代替桌面聊天界面 | `apps/desktop/src/features/study/study-shell.ts`、`features/app/AppShell.tsx` |
+| 书架 | 最近看过的讲义、导入 PDF、长按删除（讲义和对话一起删） | `features/study/StudyApp.tsx`、`Bookshelf.tsx` |
+| 讲义页 | 左边 pdf.js 竖向滚动显示讲义，笔直接圈、手指先点“圈”；右边和老师对话 | `features/study/ReaderScreen.tsx`、`PdfPane.tsx`、`ChatPane.tsx`、`pdf.ts` |
+| 老师 | 一个只读模式 `kaoyan-tutor` 写系统提示；一份讲义对应一个会话 | `features/study/tutor.ts`、`tutor-messages.ts`、`useTutorChat.ts` |
+| 讲义存储 | 主进程把 PDF 和书架列表存在数据目录的 `study/` 下，界面经 `pi-desktop/study/*` 通道读写 | `apps/desktop/electron/main/study-library.ts`、`ipc/study-ipc.ts` |
+
+提问时发给模型的内容：学生的话前面加一段 `<study-context>` 材料说明（第几页、圈中和整页从 PDF 抽出的文字），附上圈出部分和整页的图片。模型在设置里标了支持图片才会真的收到图片；不支持时（例如 DeepSeek）只靠抽出的文字。
+
+网页桥原来只能传 JSON，导入和读取 PDF 要传字节，所以桥两端加了二进制编码（`packages/shared/src/web-bridge-codec.ts`）。
 
 ## 准备
 
@@ -75,6 +91,8 @@ pnpm install && pnpm --filter "@pi-desktop/desktop^..." build
 ```bash
 node apps/ipad/node-probe/mock-openai.mjs 18765
 ```
+
+**走一遍「上岸」**：把 PDF 复制到模拟器“文件”App 的“我的 iPad”，它在 Mac 上的位置是模拟器数据目录里 `group.com.apple.FileProvider.LocalStorage` 那个 AppGroup 下的 `File Provider Storage/`。然后在应用里导入、圈一处、点快捷问题、追问。用上面的模拟模型时，回答是固定的一段话。
 
 **冒烟测试**：调试版会把桥的地址（含令牌）写到应用沙盒的 `Library/Application Support/logs/bridge-url.txt`，Mac 上的脚本读它就能连上模拟器里的应用：
 

@@ -32,6 +32,10 @@ import { AppOverlayHost } from "../startup/AppOverlayHost";
 import { UpdateCardsHost } from "../updates/UpdateCardsHost";
 import { CollapsedTitlebarActions, RoutePending } from "./chrome";
 import { useAppShellRuntime } from "./useAppShellRuntime";
+import { isStudyShell } from "../study/study-shell";
+
+// iPad 第一版（「上岸」）：书架和讲义页取代桌面版的聊天界面。
+const STUDY_SHELL = isStudyShell();
 
 const ScheduledPage = lazy(() =>
   import("../../pages/ScheduledPage").then((module) => ({
@@ -47,6 +51,9 @@ const PluginsPage = lazy(() =>
   import("../../pages/PluginsPage").then((module) => ({
     default: module.PluginsPage,
   })),
+);
+const StudyApp = lazy(() =>
+  import("../study/StudyApp").then((module) => ({ default: module.StudyApp })),
 );
 const loadChatSurface = () => import("../../components/ChatSurface");
 const ChatSurface = lazy(() =>
@@ -143,7 +150,18 @@ export function AppShell() {
     );
 
   let shell: ReactNode = null;
-  if (ready) {
+  if (ready && STUDY_SHELL) {
+    // 设置页和模型引导仍由 AppOverlayHost 提供。
+    shell = (
+      <>
+        <Suspense fallback={<RoutePending />}>
+          <StudyApp />
+        </Suspense>
+        <AppOverlayHost active={!showSplash} />
+        <ToastHost anchorElement={null} />
+      </>
+    );
+  } else if (ready) {
     shell = (
       <>
         <div className="app-chat-shell">

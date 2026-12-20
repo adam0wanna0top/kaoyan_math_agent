@@ -46,6 +46,7 @@ export * from "./model-config-import.js";
 export * from "./theme.js";
 export * from "./thinking-levels.js";
 export * from "./command-shells.js";
+export * from "./web-bridge-codec.js";
 export * from "./context-compaction.js";
 export * from "./rpc-timeouts.js";
 export * from "./rpc-limits.js";

@@ -46,7 +46,8 @@ struct RootView: View {
             }
         }
         #if DEBUG
-        .overlay(alignment: .bottomTrailing) {
+        // 放右上角：右下角是「上岸」讲义页的输入框和发送按钮，会被挡住。
+        .overlay(alignment: .topTrailing) {
             Button {
                 showDiagnostics = true
             } label: {
@@ -55,7 +56,7 @@ struct RootView: View {
             .buttonStyle(.bordered)
             .opacity(0.6)
             .padding(.trailing, 8)
-            .padding(.bottom, 64)
+            .padding(.top, 92)
         }
         .sheet(isPresented: $showDiagnostics) { DiagnosticsView() }
         #endif

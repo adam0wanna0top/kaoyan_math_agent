@@ -485,6 +485,12 @@ export const IPC = {
     composerPickPhotos: "pi-desktop/composer/pickPhotos",
     composerImportFiles: "pi-desktop/composer/importFiles",
     composerPasteFiles: "pi-desktop/composer/pasteFiles",
+    /** 「上岸」讲义书架（iPad 第一版）。 */
+    studyLibraryList: "pi-desktop/study/library/list",
+    studyDocumentImport: "pi-desktop/study/document/import",
+    studyDocumentRead: "pi-desktop/study/document/read",
+    studyDocumentUpdate: "pi-desktop/study/document/update",
+    studyDocumentDelete: "pi-desktop/study/document/delete",
     composerReadClipboardDirectories: "pi-desktop/composer/readClipboardDirectories",
     clipboardRecordPaste: "pi-desktop/clipboard/recordPaste",
     composerCommands: "pi-desktop/composer/commands",
