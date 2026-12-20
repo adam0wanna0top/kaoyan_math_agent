@@ -43,6 +43,7 @@ import { registerWindowIpc } from "./window-ipc";
 import { registerWorktreeIpc } from "./worktree-ipc";
 import { createComposerTemplateLoader, registerWorkspaceIpc } from "./workspace-ipc";
 import { registerComposerIpc } from "./composer-ipc";
+import { registerStudyIpc } from "./study-ipc";
 import { registerSpeechIpc } from "./speech-ipc";
 import { registerVoiceIpc } from "./voice-ipc";
 import { registerLiveVoiceIpc } from "./live-voice-ipc";
@@ -627,6 +628,7 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
   });
 
   registerStartupAnimationIpc({ registrar, dataDir, stripWinLongPrefix });
+  registerStudyIpc({ registrar, dataDir, logger });
   const invokeInternal = async (channel: string, args: readonly unknown[] = []) => {
     const handler = ipcHandlers.get(channel);
     if (!handler) {

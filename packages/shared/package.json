@@ -18,6 +18,10 @@
       "types": "./dist/file-line-reference.d.ts",
       "import": "./dist/file-line-reference.js"
     },
+    "./web-bridge-codec": {
+      "types": "./dist/web-bridge-codec.d.ts",
+      "import": "./dist/web-bridge-codec.js"
+    },
     "./theme": {
       "types": "./dist/theme.d.ts",
       "import": "./dist/theme.js"

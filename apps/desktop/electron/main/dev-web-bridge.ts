@@ -23,6 +23,19 @@ import type { IncomingMessage } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import { err, ErrorCodes, type Result } from "@pi-desktop/shared";
 import { IPC_WHITELIST } from "@pi-desktop/shared/protocol";
+import {
+  webBridgeReplacer,
+  webBridgeReviver,
+  type WebBridgeBinaryCodec,
+} from "@pi-desktop/shared/web-bridge-codec";
+
+// 二进制参数和结果按 base64 过桥（见 web-bridge-codec）；参数还原成 Buffer。
+const nodeBinaryCodec: WebBridgeBinaryCodec = {
+  toBase64: (bytes) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64"),
+  fromBase64: (base64) => Buffer.from(base64, "base64"),
+};
+const encodeFrame = webBridgeReplacer(nodeBinaryCodec);
+const decodeFrame = webBridgeReviver(nodeBinaryCodec);
 
 type Invoker = (channel: string, args: unknown[]) => Promise<Result<unknown>>;
 
@@ -41,7 +54,7 @@ export function forwardToDevWebBridge(channel: string, payload: unknown): void {
   eventsSeen.set(channel, (eventsSeen.get(channel) ?? 0) + 1);
   let frame: string;
   try {
-    frame = JSON.stringify({ type: "event", channel, payload });
+    frame = JSON.stringify({ type: "event", channel, payload }, encodeFrame);
   } catch {
     return;
   }
@@ -89,7 +102,7 @@ export function startDevWebBridge(log: (message: string) => void): void {
     socket.on("message", async (raw) => {
       let message: { type?: string; id?: unknown; channel?: unknown; args?: unknown };
       try {
-        message = JSON.parse(String(raw));
+        message = JSON.parse(String(raw), decodeFrame);
       } catch {
         return;
       }
@@ -114,7 +127,7 @@ export function startDevWebBridge(log: (message: string) => void): void {
       scheduleFlush();
       let frame: string;
       try {
-        frame = JSON.stringify({ type: "result", id: message.id, result });
+        frame = JSON.stringify({ type: "result", id: message.id, result }, encodeFrame);
       } catch (error) {
         frame = JSON.stringify({
           type: "result",

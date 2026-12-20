@@ -9,6 +9,15 @@
  * the renderer reads it.
  */
 import { IPC, IPC_WHITELIST } from "@pi-desktop/shared/protocol";
+import {
+  browserBinaryCodec,
+  webBridgeReplacer,
+  webBridgeReviver,
+} from "@pi-desktop/shared/web-bridge-codec";
+
+// 二进制参数和结果（例如 PDF、图片）按 base64 过桥，见 web-bridge-codec。
+const encodeFrame = webBridgeReplacer(browserBinaryCodec);
+const decodeFrame = webBridgeReviver(browserBinaryCodec);
 
 type Listener = (...args: unknown[]) => void;
 type Pending = { resolve: (value: unknown) => void };
@@ -31,7 +40,7 @@ function connect(): void {
   ws.addEventListener("message", (message) => {
     let frame: { type?: string; id?: number; result?: unknown; channel?: string; payload?: unknown };
     try {
-      frame = JSON.parse(String(message.data));
+      frame = JSON.parse(String(message.data), decodeFrame);
     } catch {
       return;
     }
@@ -73,7 +82,7 @@ const api = {
     const id = nextId++;
     return new Promise<T>((resolve) => {
       pending.set(id, { resolve: resolve as (value: unknown) => void });
-      send(JSON.stringify({ type: "invoke", id, channel, args }));
+      send(JSON.stringify({ type: "invoke", id, channel, args }, encodeFrame));
     });
   },
   on: (channel: string, listener: Listener) => {
