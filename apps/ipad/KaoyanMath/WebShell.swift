@@ -66,6 +66,11 @@ struct RendererWebView: UIViewRepresentable {
         view.backgroundColor = .black
         var components = URLComponents(string: "\(BundleSchemeHandler.scheme)://app/index.web.html")!
         components.queryItems = [URLQueryItem(name: "bridge", value: bridgeUrl)]
+        #if DEBUG
+        // 调试工具（讲义页的“笔 / 手指”开关）只在 Debug 外壳里放行；
+        // Release 外壳不带这个参数，页面上就不出现。
+        components.queryItems?.append(URLQueryItem(name: "debugTools", value: "1"))
+        #endif
         view.load(URLRequest(url: components.url!))
         return view
     }

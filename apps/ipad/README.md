@@ -70,6 +70,12 @@ pnpm install && pnpm --filter "@pi-desktop/desktop^..." build
 (cd apps/desktop && pnpm exec vite build --config vite.web.config.ts) && apps/ipad/scripts/sync-web.sh
 ```
 
+上面是正式版的网页包。要在模拟器里用调试工具（讲义页的“笔 / 手指”开关），改用调试网页包：
+
+```bash
+(cd apps/desktop && pnpm exec vite build --config vite.web.config.ts --mode debug) && apps/ipad/scripts/sync-web.sh
+```
+
 3. 构建桌面主进程和 agent-runtime 打包产物，组装内嵌 Node 运行的目录：
 
 ```bash
@@ -93,6 +99,12 @@ node apps/ipad/node-probe/mock-openai.mjs 18765
 ```
 
 **走一遍「上岸」**：把 PDF 复制到模拟器“文件”App 的“我的 iPad”，它在 Mac 上的位置是模拟器数据目录里 `group.com.apple.FileProvider.LocalStorage` 那个 AppGroup 下的 `File Provider Storage/`。然后在应用里导入、圈一处、点快捷问题、追问。用上面的模拟模型时，回答是固定的一段话。
+
+**笔的那条路（调试开关）**：模拟器里没有 Apple Pencil。用调试网页包加 Xcode 的 Debug 构建时，讲义页左上角有“调试 · 笔 / 手指”开关。切到“笔”，手指或鼠标在讲义上一拖就直接圈，不用先点“圈”按钮；切回“手指”，拖动是滑讲义。只模拟笔和手指的分流，压感、倾斜、防误触都不模拟。
+
+正式版不带这个开关，靠构建时的两道门保证，缺一道就不出现：
+- 网页包：只有加了 `--mode debug` 才编进去，正式构建里这段代码被整个删掉。
+- iPad 外壳：只有 Swift 的 Debug 构建（`#if DEBUG`）才在页面地址上带 `debugTools=1`。
 
 **冒烟测试**：调试版会把桥的地址（含令牌）写到应用沙盒的 `Library/Application Support/logs/bridge-url.txt`，Mac 上的脚本读它就能连上模拟器里的应用：
 
