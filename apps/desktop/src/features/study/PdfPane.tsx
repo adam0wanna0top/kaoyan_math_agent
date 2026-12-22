@@ -3,11 +3,14 @@
  *
  * - Apple Pencil 直接圈（pointerType 为 pen；在 Mac 上调试时鼠标也当笔）。
  * - 手指先点左下角的“圈”，拖一圈就是圈选，圈完自动退出。
+ * - 调试版左上角有“笔 / 手指”开关：切到“笔”时手指也当笔直接圈（见 DebugInputToggle）。
  * - 抬笔后笔迹变成一个圆角框，旁边弹出快捷问题。
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PDFPageProxy } from "pdfjs-dist";
 import { nudgeIntoView, placeAskPopover } from "./ask-popover";
+import { DebugInputToggle, shellAllowsDebugTools, type DebugInputMode } from "./DebugInputToggle";
+import { blocksTouchScroll, drawsCircle } from "./pointer-route";
 import { startRenderPage, type PageRect, type StudyPdf } from "./pdf";
 import { IconCircle, IconKeyboard } from "./study-icons";
 
@@ -55,6 +58,10 @@ export function PdfPane({
   const [current, setCurrent] = useState(initialPage);
   const [indicator, setIndicator] = useState(false);
   const [fingerMode, setFingerMode] = useState(false);
+  // 只有调试构建才可能为 true：正式构建里整个条件被替换成常量 false。
+  const [showDebugInput] = useState(() => import.meta.env.MODE === "debug" && shellAllowsDebugTools());
+  const [debugInput, setDebugInput] = useState<DebugInputMode>("finger");
+  const route = { fingerCircling: fingerMode, touchAsPen: showDebugInput && debugInput === "pen" };
   const [stroke, setStroke] = useState<Point[] | null>(null);
   const [popOpen, setPopOpen] = useState(false);
   // 圈完那一刻讲义看得见的范围；小窗要整个落在里面。
@@ -160,8 +167,7 @@ export function PdfPane({
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   };
 
-  const canDraw = (event: React.PointerEvent) =>
-    event.pointerType === "pen" || event.pointerType === "mouse" || (fingerMode && event.pointerType === "touch");
+  const canDraw = (event: React.PointerEvent) => drawsCircle(event.pointerType, route);
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (!pdf || !canDraw(event) || (event.target as HTMLElement).closest(".study-ask-pop")) return;
@@ -275,7 +281,7 @@ export function PdfPane({
       <div className="study-lecture-scroll" ref={scrollRef} onScroll={onScroll}>
         <div
           ref={pagesRef}
-          className={`study-pages${fingerMode ? " drawing" : ""}`}
+          className={`study-pages${blocksTouchScroll(route) ? " drawing" : ""}`}
           style={{ height: totalHeight || "100%" }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -343,6 +349,15 @@ export function PdfPane({
         第 {current} / {pageCount} 页
       </div>
       {fingerMode ? <div className="study-finger-tip">用手指圈出看不懂的地方</div> : null}
+      {import.meta.env.MODE === "debug" && showDebugInput ? (
+        <DebugInputToggle
+          mode={debugInput}
+          onChange={(mode) => {
+            setDebugInput(mode);
+            setFingerMode(false);
+          }}
+        />
+      ) : null}
       <button
         type="button"
         className={`study-finger-btn${fingerMode ? " on" : ""}`}
