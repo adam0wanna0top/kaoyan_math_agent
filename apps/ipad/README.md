@@ -36,6 +36,22 @@ iPad 上打开应用看到的是「上岸」的书架和讲义页，不再是 PI
 
 网页桥原来只能传 JSON，导入和读取 PDF 要传字节，所以桥两端加了二进制编码（`packages/shared/src/web-bridge-codec.ts`）。
 
+## 活的图
+
+老师讲到有实在几何对象的题时，在回答里放一张能动手的图：平面图拖线、拖点、调滑块，立体图用手指转，也能拖老师放开的点。需求见产品文档 `product-form.md`，验收题见 `figure-syllabus.md`。
+
+老师不写代码，只在回答末尾写一段图的说明（`figure` 代码块，JSON），应用自己计算、自己画，没有新增绘图库。老师写错个别东西时跳过那一样；整张都画不出来时，对话里写一句“这张图没画出来，我先用文字讲。”，并自动请老师改用文字讲这一步。
+
+| 部分 | 作用 | 代码（`apps/desktop/src/features/study/`） |
+|---|---|---|
+| 讲法 | 什么时候画、图的说明怎么写，拼在老师的系统提示后面；提示总长不能超过 16 KB | `tutor-figure-prompt.ts` |
+| 读说明 | 容错读 JSON、算式求值、把每样东西变成可计算的模型 | `figure/loose-json.ts`、`expr.ts`、`compiler.ts`、`compile-plane.ts`、`compile-space.ts`、`spec.ts` |
+| 画 | 平面图、立体图（曲面网格、遮挡、虚线）、标签避让，画到画布 | `figure/plane.ts`、`space.ts`、`mesh.ts`、`raster.ts`、`labels.ts`、`paint.ts` |
+| 动手 | 拖动、吸附、读数、复位、放大盖住讲义 | `figure/drag.ts`、`readouts.ts`、`FigureView.tsx`、`FigureCard.tsx` |
+| 记住位置 | 图停在哪跟着讲义存，存在数据目录的 `study/` 下，删讲义时一起删 | `figure/figure-store.ts`、`electron/main/study-figures.ts` |
+
+学生动过图再提问，会把图现在的样子（调到几、读数、从哪个角度看）写进 `<study-context>`，输入框上显示“带图”，可以去掉。
+
 ## 准备
 
 需要 Xcode、pnpm、Rust 的 iOS 编译目标和 xcodegen：
@@ -99,6 +115,14 @@ node apps/ipad/node-probe/mock-openai.mjs 18765
 ```
 
 **走一遍「上岸」**：把 PDF 复制到模拟器“文件”App 的“我的 iPad”，它在 Mac 上的位置是模拟器数据目录里 `group.com.apple.FileProvider.LocalStorage` 那个 AppGroup 下的 `File Provider Storage/`。然后在应用里导入、圈一处、点快捷问题、追问。用上面的模拟模型时，回答是固定的一段话。
+
+**走一遍活的图**：不想用真实模型时，启动会画图的模拟老师，在应用里把模型指向 `http://127.0.0.1:18765/v1`。问“第 1 题”到“第 9 题”返回对应的样例图，“图不对”返回重画的图，“坏图”返回画不出来的图；带着图追问时，它把收到的图的状态念回来：
+
+```bash
+node apps/ipad/node-probe/mock-figures.mjs 18765
+```
+
+真实模型画得对不对，只能人看：模型每次写的都不一样，图和文字都可能有数学错误。
 
 **笔的那条路（调试开关）**：模拟器里没有 Apple Pencil。用调试网页包加 Xcode 的 Debug 构建时，讲义页左上角有“调试 · 笔 / 手指”开关。切到“笔”，手指或鼠标在讲义上一拖就直接圈，不用先点“圈”按钮；切回“手指”，拖动是滑讲义。只模拟笔和手指的分流，压感、倾斜、防误触都不模拟。
 

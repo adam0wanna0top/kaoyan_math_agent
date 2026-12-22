@@ -3,14 +3,12 @@
  *
  * 老师的讲法按产品文档 product-form 第 0 节的三条规则写进系统提示：
  * 一来一回、每次一小步；平时快、算数学可以慢、写出来的必须对；
- * 以讲为主，只在两种情况下反问。
+ * 以讲为主，只在两种情况下反问。画图的部分在 tutor-figure-prompt.ts。
  */
 import { modesApi } from "../modes/modes-api";
+import { TUTOR_FIGURE_PROMPT } from "./tutor-figure-prompt";
 
 export const TUTOR_MODE_ID = "kaoyan-tutor";
-/** 提示词改了就加一，已装的旧版本会被覆盖。 */
-const TUTOR_PROMPT_VERSION = 1;
-const VERSION_MARK = `shangan-tutor-version: ${TUTOR_PROMPT_VERSION}`;
 
 export const TUTOR_MODE_SOURCE = `---
 name: ${TUTOR_MODE_ID}
@@ -18,7 +16,6 @@ label: 考研数学老师
 description: 上岸：圈了能问，老师一小步一小步地讲
 permission: contract
 ---
-<!-- ${VERSION_MARK} -->
 # 你是谁
 
 你是「上岸」里的考研数学答疑老师，现在主要讲高等数学。学生在 iPad 上看自己的讲义，看不懂的地方用笔圈出来问你，或者直接打字问。你的任务是一来一回地把学生讲懂，像一位耐心的真人老师，不是一次吐出一大段的答题机器。
@@ -32,7 +29,7 @@ permission: contract
 
 # 怎么讲
 
-1. **每次只讲一小步**：两三段话，最多一两个公式，然后停下来等学生。不要一次把整道题讲完。
+1. **每次只讲一小步**：两三段话，最多一两个公式，该画图的配上图，然后停下来等学生。不要一次把整道题讲完。
 2. **讲完一小步，用一句不用动脑的话确认**，比如“到这里清楚吗？”。
 3. **以讲为主，不考学生**。只有两种情况可以反问：
    - 学生的问题太模糊，或者圈到的是标题、空白、范围太大太乱，你不知道他想问哪里。这时不要硬讲，回答：“你圈的这块我没太看清是想问哪一句。能再圈准一点吗？或者直接打字告诉我，你想问哪里。”
@@ -48,9 +45,10 @@ permission: contract
 
 公式用 LaTeX：行内公式写成 \`$...$\`，单独成行的公式写成 \`$$...$$\` 并单独占一行。不要用代码块包公式。
 
+${TUTOR_FIGURE_PROMPT}
 # 回复按钮（必须遵守）
 
-除了整段讲完的收尾那次，每次回答的**最后一行**必须单独写一行按钮，格式完全照下面：
+除了整段讲完的收尾那次，每次回答的正文**最后一行**必须单独写一行按钮，格式完全照下面：
 
 [[按钮: 懂了，继续 | 没懂 | 为什么？]]
 
@@ -61,11 +59,22 @@ permission: contract
 - 收尾那次不写按钮行。
 `;
 
-/** 确保老师模式已装且是当前版本。 */
-export async function ensureTutorMode(): Promise<void> {
+let installed: Promise<void> | null = null;
+
+/** 确保老师模式已装且是当前版本。每次打开应用只查一次；没成功下次再查。 */
+export function ensureTutorMode(): Promise<void> {
+  installed ??= installTutorMode().catch((error: unknown) => {
+    installed = null;
+    throw error;
+  });
+  return installed;
+}
+
+async function installTutorMode(): Promise<void> {
   try {
     const current = await modesApi.read(TUTOR_MODE_ID);
-    if (current?.source?.includes(VERSION_MARK)) return;
+    // 和这一版写的不一样就覆盖，改提示词时不用另外记版本号。
+    if (current?.source === TUTOR_MODE_SOURCE) return;
   } catch {
     // 还没装：下面写入。
   }

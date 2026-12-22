@@ -13,7 +13,8 @@ import { useHasUsableModel } from "../startup/AppOverlayHost";
 import { studyApi } from "./study-api";
 import { ensureTutorMode, TUTOR_MODE_ID } from "./tutor";
 import { dropFrom, mergeSnapshot, upsertMessage } from "./tutor-history";
-import { composeQuestion, type QuestionContext, readStudentMessage, readTeacherReply } from "./tutor-messages";
+import { parseFigure } from "./figure/spec";
+import { type CarriedFigure, composeQuestion, type QuestionContext, type ReplyPart, readStudentMessage, readTeacherReply, type StudentMessageView } from "./tutor-messages";
 
 /** 发问题时带的图片：圈出的那块和整页（或只有整页）。 */
 export type QuestionImages = {
@@ -26,7 +27,9 @@ export type Question = {
   /** 学生说的话（快捷问题、回复按钮或打的字）。 */
   text: string;
   /** 对话里怎么显示这条：圈着问、带着某页问，还是只有一句话。 */
-  display: { kind: "circle" | "page" | "none" | "plain"; page?: number };
+  display: { kind: StudentMessageView["kind"]; page?: number };
+  /** 学生动过、要一起带上的图。 */
+  figure?: CarriedFigure;
   /** 材料说明和图片；裁图、抽字要一会儿，发出去前再准备。 */
   prepare?: () => Promise<{ context: QuestionContext; images?: QuestionImages }>;
 };
@@ -36,8 +39,10 @@ export type ChatItem =
       type: "student";
       id: string;
       text: string;
-      kind: "circle" | "page" | "none" | "plain";
+      kind: StudentMessageView["kind"];
       page?: number;
+      /** 带着图提问时，图现在的样子（一小句）。 */
+      figure?: string;
       snipDataUrl?: string;
       snipRef?: string;
     }
@@ -45,7 +50,10 @@ export type ChatItem =
       type: "teacher";
       id: string;
       body: string;
+      parts: ReplyPart[];
       replies: string[];
+      /** 这次打开讲义后刚讲的，不是从历史里读出来的。 */
+      live: boolean;
       streaming: boolean;
       stopped: boolean;
     }
@@ -65,6 +73,17 @@ type LocalStudent = {
   /** 已经提交给 agent；没提交（比如没密钥）时重试要从头发。 */
   submitted: boolean;
 };
+
+/** 回答里画不出来的图；没有就返回 null。 */
+function figureProblem(parts: ReplyPart[]): string | null {
+  for (const part of parts) {
+    if (part.type !== "figure" || part.drawing) continue;
+    if (part.source === undefined) return "没有写图的说明";
+    const parsed = parseFigure(part.source);
+    if (!parsed.ok) return parsed.reason;
+  }
+  return null;
+}
 
 type TurnFailure = { forStudentId: string; reason: "network" | "nokey" | "model"; message?: string };
 
@@ -100,6 +119,10 @@ export function useTutorChat(document: StudyDocument, onDocumentChange: (doc: St
   const docRef = useRef(document);
   docRef.current = document;
   const lastStudentId = useRef<string | null>(null);
+  /** 这次打开讲义后刚讲的回答。 */
+  const liveIds = useRef(new Set<string>());
+  /** 图没画出来、已经请老师改用文字讲过的回答。 */
+  const toldInWords = useRef(new Set<string>());
 
   const reload = useCallback(async (id: string) => {
     const result = await api.getSession(id, { messageLimit: HISTORY_LIMIT });
@@ -148,6 +171,7 @@ export function useTutorChat(document: StudyDocument, onDocumentChange: (doc: St
           break;
         case "message_start":
         case "message_end":
+          if (event.message.role === "assistant") liveIds.current.add(event.message.id);
           if (event.message.role === "assistant" && event.message.content) setSawText(true);
           setMessages((current) => upsertMessage(current, event.message));
           break;
@@ -201,7 +225,11 @@ export function useTutorChat(document: StudyDocument, onDocumentChange: (doc: St
   }, [running, sawText]);
 
   const ensureSession = useCallback(async (): Promise<string> => {
-    if (sessionRef.current) return sessionRef.current;
+    if (sessionRef.current) {
+      // 老对话也要用上新版的讲法；更新不了时照旧版继续，不挡提问。
+      await ensureTutorMode().catch((error: unknown) => console.warn("[study] 老师的讲法没更新上", error));
+      return sessionRef.current;
+    }
     await ensureTutorMode();
     const binding = inheritedSessionModelBinding({
       settings,
@@ -251,8 +279,9 @@ export function useTutorChat(document: StudyDocument, onDocumentChange: (doc: St
           await api.abort(id).catch(() => undefined);
           await waitUntilIdle(id);
         }
-        const prepared = local.question.prepare ? await local.question.prepare() : null;
-        const images: QuestionImages = prepared?.images ?? {};
+        const { figure } = local.question;
+        const prepared = local.question.prepare ? await local.question.prepare() : figure ? { context: { kind: "reply" } as const } : null;
+        const images: QuestionImages = (prepared && "images" in prepared ? prepared.images : undefined) ?? {};
         if (images.snipDataUrl) {
           snips.current.set(local.id, images.snipDataUrl);
           setLocals((current) => current.map((item) => (item.id === local.id ? { ...item, snipDataUrl: images.snipDataUrl } : item)));
@@ -277,7 +306,7 @@ export function useTutorChat(document: StudyDocument, onDocumentChange: (doc: St
         setSawText(false);
         await api.prompt({
           sessionId: id,
-          content: prepared ? composeQuestion(local.question.text, prepared.context) : local.question.text.trim(),
+          content: prepared ? composeQuestion(local.question.text, prepared.context, figure) : local.question.text.trim(),
           attachments,
           messageId: local.id,
           ...(options.truncateFromMessageId ? { truncateFromMessageId: options.truncateFromMessageId } : {}),
@@ -322,7 +351,11 @@ export function useTutorChat(document: StudyDocument, onDocumentChange: (doc: St
     const view = readStudentMessage(persisted.content);
     const again: LocalStudent = {
       id: crypto.randomUUID(),
-      question: { text: view.text, display: { kind: view.kind, page: view.page } },
+      question: {
+        text: view.text,
+        display: { kind: view.kind, page: view.page },
+        ...(view.figure ? { figure: { caption: view.figure, description: "" } } : {}),
+      },
       snipDataUrl: snips.current.get(persisted.id),
       submitted: false,
     };
@@ -362,6 +395,7 @@ export function useTutorChat(document: StudyDocument, onDocumentChange: (doc: St
       if (message.parentToolCallId) continue;
       if (message.role === "user") {
         const view = readStudentMessage(message.content);
+        if (view.kind === "hidden") continue;
         const image = message.attachments?.find((a) => a.kind === "image");
         out.push({
           type: "student",
@@ -369,6 +403,7 @@ export function useTutorChat(document: StudyDocument, onDocumentChange: (doc: St
           text: view.text,
           kind: view.kind,
           page: view.page,
+          ...(view.figure ? { figure: view.figure } : {}),
           snipDataUrl: view.kind === "circle" ? snips.current.get(message.id) : undefined,
           snipRef: view.kind === "circle" ? image?.ref : undefined,
         });
@@ -389,20 +424,24 @@ export function useTutorChat(document: StudyDocument, onDocumentChange: (doc: St
           type: "teacher",
           id: message.id,
           body: view.body,
+          // 停下时没写完的图不算画坏，直接不显示。
+          parts: message.status === "aborted" ? view.parts.filter((part) => part.type === "text" || (part.source !== undefined && parseFigure(part.source).ok)) : view.parts,
           replies: view.replies,
+          live: liveIds.current.has(message.id),
           streaming,
           stopped: message.status === "aborted",
         });
       }
     }
     for (const local of locals) {
-      if (persistedIds.has(local.id)) continue;
+      if (persistedIds.has(local.id) || local.question.display.kind === "hidden") continue;
       out.push({
         type: "student",
         id: local.id,
         text: local.question.text,
         kind: local.question.display.kind,
         page: local.question.display.page,
+        ...(local.question.figure ? { figure: local.question.figure.caption } : {}),
         snipDataUrl: local.snipDataUrl,
       });
     }
@@ -419,7 +458,21 @@ export function useTutorChat(document: StudyDocument, onDocumentChange: (doc: St
 
   // 学生回应之后旧按钮消失，只留最新一组：只有最后一条是老师的回答、而且讲完了，才给按钮。
   const last = items.at(-1);
-  const replies = !running && last?.type === "teacher" && !last.stopped ? last.replies : [];
+  // 图没画出来：自动请老师改用文字把这一步讲完，每条回答只请一次。
+  const lastUser = messages.findLast((m) => m.role === "user" && !m.parentToolCallId);
+  const problem =
+    !running && last?.type === "teacher" && last.live && !last.stopped && !(lastUser && readStudentMessage(lastUser.content).kind === "hidden")
+      ? figureProblem(last.parts)
+      : null;
+  const problemId = problem !== null && last && !toldInWords.current.has(last.id) ? last.id : null;
+  useEffect(() => {
+    if (!problemId || problem === null || toldInWords.current.has(problemId)) return;
+    toldInWords.current.add(problemId);
+    console.warn("[study] 图没画出来，改用文字讲：", problem);
+    ask({ text: "", display: { kind: "hidden" }, prepare: async () => ({ context: { kind: "figure-failed", reason: problem } }) });
+  }, [problemId, problem, ask]);
+
+  const replies = !running && last?.type === "teacher" && !last.stopped && !problemId ? last.replies : [];
 
   return { items, phase, running, loading, replies, ask, stop, retry, sessionId };
 }

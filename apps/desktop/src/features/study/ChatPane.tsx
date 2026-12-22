@@ -2,10 +2,13 @@
  * 右边和老师的对话：学生的消息靠右（圈着问时带小截图），老师的消息靠左、
  * 不用气泡、公式单独成行放浅色小框。底部是输入框和发送 / 停下按钮。
  */
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { Markdown } from "../../components/Markdown";
 import { api } from "../../lib/api";
 import { useAppStore } from "../../stores/app-store";
+import { FigureCard } from "./figure/FigureCard";
+import type { FigureStore } from "./figure/figure-store";
+import { type FigureRoles, figureRoles } from "./figure/roles";
 import { ChatIllustration, IconRing, IconSend, IconStop } from "./study-icons";
 import type { ChatItem, TeacherPhase, useTutorChat } from "./useTutorChat";
 
@@ -13,6 +16,9 @@ export type ComposerChip = { type: "circle" | "page"; page: number };
 
 type Props = {
   chat: ReturnType<typeof useTutorChat>;
+  figures: FigureStore;
+  /** 上次每张图停在哪读回来了没有；没读回来先不画，免得图跳一下。 */
+  figuresReady: boolean;
   chip: ComposerChip | null;
   composerRef: RefObject<HTMLTextAreaElement | null>;
   onClearChip: () => void;
@@ -21,14 +27,43 @@ type Props = {
 };
 
 const STICK_DISTANCE = 48;
+const NO_ITEMS: ChatItem[] = [];
 
-export function ChatPane({ chat, chip, composerRef, onClearChip, onSend, onReply }: Props) {
-  const { items, phase, running, loading, replies, stop, retry, sessionId } = chat;
+const figureKey = (messageId: string, index: number) => `${messageId}:${index}`;
+
+export function ChatPane({ chat, figures, figuresReady, chip, composerRef, onClearChip, onSend, onReply }: Props) {
+  const { items: allItems, phase, running, loading, replies, stop, retry, sessionId } = chat;
+  const items = figuresReady ? allItems : NO_ITEMS;
+  useSyncExternalStore(figures.subscribe, figures.getVersion);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const [showLatest, setShowLatest] = useState(false);
   const [draft, setDraft] = useState("");
   const openSettings = useAppStore((s) => s.openSettings);
+
+  const shown = useMemo(
+    () =>
+      figureRoles(
+        items.map((item) =>
+          item.type === "teacher"
+            ? { type: "teacher", figures: item.parts.flatMap((part) => (part.type === "figure" ? [{ key: figureKey(item.id, part.index), source: part.source, drawing: part.drawing }] : [])) }
+            : item.type === "student"
+              ? { type: "student", kind: item.kind, text: item.text }
+              : { type: "other" },
+        ),
+      ),
+    [items],
+  );
+  // 出了新图：上一张在放大的话，新图接着放大；上一张的“带图”也放下。
+  const lastFigure = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const before = lastFigure.current;
+    lastFigure.current = shown.current;
+    if (before === shown.current) return;
+    if (before) figures.peek(before)?.settle();
+    if (before && figures.zoomed === before) figures.zoom(shown.current);
+    if (before && shown.current) figures.carry(null);
+  }, [shown, figures]);
 
   const scrollToLatest = () => {
     const element = scrollRef.current;
@@ -43,6 +78,25 @@ export function ChatPane({ chat, chip, composerRef, onClearChip, onSend, onReply
     if (stick.current) scrollToLatest();
     else setShowLatest(true);
   }, [items, phase, replies.length]);
+
+  // 刚打开时图和公式还在排版，列表会变长，输入框上的“带上第几页”出来又把列表压矮：
+  // 学生碰到列表之前，一直贴着最底。
+  const filled = items.length > 0;
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element || !filled) return;
+    const observer = new ResizeObserver(scrollToLatest);
+    observer.observe(element);
+    for (const row of element.children) observer.observe(row);
+    const stop = () => observer.disconnect();
+    element.addEventListener("pointerdown", stop, { once: true });
+    element.addEventListener("wheel", stop, { once: true, passive: true });
+    return () => {
+      stop();
+      element.removeEventListener("pointerdown", stop);
+      element.removeEventListener("wheel", stop);
+    };
+  }, [sessionId, filled]);
 
   const onScroll = () => {
     const element = scrollRef.current;
@@ -75,7 +129,7 @@ export function ChatPane({ chat, chip, composerRef, onClearChip, onSend, onReply
   return (
     <section className="study-chat">
       <div className="study-messages" ref={scrollRef} onScroll={onScroll}>
-        {!loading && items.length === 0 && phase === "idle" ? (
+        {!loading && figuresReady && items.length === 0 && phase === "idle" ? (
           <div className="study-chat-empty">
             <ChatIllustration />
             <h3>看不懂的地方，圈出来问我</h3>
@@ -86,6 +140,8 @@ export function ChatPane({ chat, chip, composerRef, onClearChip, onSend, onReply
           <ChatRow
             key={item.id}
             item={item}
+            figures={figures}
+            roles={shown.roles}
             sessionId={sessionId}
             replies={index === lastTeacherIndex && index === items.length - 1 ? replies : []}
             onReply={(text) => {
@@ -110,6 +166,14 @@ export function ChatPane({ chat, chip, composerRef, onClearChip, onSend, onReply
               <IconRing />
               <span>{chip.type === "circle" ? `带上圈出的地方（第 ${chip.page} 页）` : `带上第 ${chip.page} 页`}</span>
               <button type="button" className="x" aria-label="不带这个" onClick={onClearChip}>
+                ✕
+              </button>
+            </div>
+          ) : null}
+          {figures.peek(figures.carried) ? (
+            <div className="study-attach figure">
+              <span>带图</span>
+              <button type="button" className="x" aria-label="不带图" onClick={() => figures.carry(null)}>
                 ✕
               </button>
             </div>
@@ -170,8 +234,12 @@ function ThinkingRow({ phase, items }: { phase: TeacherPhase; items: ChatItem[] 
   );
 }
 
+const EMPTY_PARTS = [{ type: "text" as const, body: "" }];
+
 function ChatRow({
   item,
+  figures,
+  roles,
   sessionId,
   replies,
   onReply,
@@ -179,6 +247,8 @@ function ChatRow({
   onOpenSettings,
 }: {
   item: ChatItem;
+  figures: FigureStore;
+  roles: FigureRoles["roles"];
   sessionId?: string;
   replies: string[];
   onReply: (text: string) => void;
@@ -196,20 +266,32 @@ function ChatRow({
         ) : null}
         <div className="study-bubble">{item.text}</div>
         {item.kind === "page" && item.page ? <div className="study-bubble-cap">带上了第 {item.page} 页</div> : null}
+        {item.figure ? <div className="study-bubble-cap">带着图：{item.figure}</div> : null}
       </div>
     );
   }
   if (item.type === "teacher") {
     return (
       <>
-        <div className="study-msg teacher">
-          <span className="study-avatar">师</span>
-          <div className="study-teacher-body prose-chat">
-            {item.body ? <Markdown source={item.body} streaming={item.streaming} renderDiagrams={false} renderEmbeds={false} /> : null}
-            {item.streaming ? <span className="study-caret" aria-hidden /> : null}
-            {item.stopped ? <span className="study-stopped">（已停下）</span> : null}
-          </div>
-        </div>
+        {(item.parts.length ? item.parts : EMPTY_PARTS).map((part, index, all) => {
+          if (part.type === "figure") {
+            const key = figureKey(item.id, part.index);
+            const place = roles.get(key);
+            return <FigureCard key={key} store={figures} figureKey={key} source={part.source} drawing={part.drawing} role={place?.role ?? "current"} previous={item.live ? place?.previous : undefined} />;
+          }
+          const last = index === all.length - 1;
+          return (
+            // biome-ignore lint/suspicious/noArrayIndexKey: 段落只会往后长，位置固定
+            <div key={index} className={`study-msg teacher${index ? " cont" : ""}${all[index + 1]?.type === "figure" ? " before-figure" : ""}`}>
+              <span className="study-avatar">师</span>
+              <div className="study-teacher-body prose-chat">
+                {part.body ? <Markdown source={part.body} streaming={item.streaming && last} renderDiagrams={false} renderEmbeds={false} /> : null}
+                {item.streaming && last ? <span className="study-caret" aria-hidden /> : null}
+              </div>
+            </div>
+          );
+        })}
+        {item.stopped ? <span className="study-stopped alone">（已停下）</span> : null}
         {replies.length ? (
           <div className="study-replies">
             {replies.map((reply, index) => (

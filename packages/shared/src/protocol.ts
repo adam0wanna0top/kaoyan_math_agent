@@ -491,6 +491,9 @@ export const IPC = {
     studyDocumentRead: "pi-desktop/study/document/read",
     studyDocumentUpdate: "pi-desktop/study/document/update",
     studyDocumentDelete: "pi-desktop/study/document/delete",
+    /** 「活的图」停在学生拖到的位置。 */
+    studyFiguresRead: "pi-desktop/study/figures/read",
+    studyFigureSave: "pi-desktop/study/figures/save",
     composerReadClipboardDirectories: "pi-desktop/composer/readClipboardDirectories",
     clipboardRecordPaste: "pi-desktop/clipboard/recordPaste",
     composerCommands: "pi-desktop/composer/commands",
