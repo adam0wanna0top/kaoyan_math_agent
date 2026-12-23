@@ -2,6 +2,8 @@ import {
   IPC,
   type StudyDocument,
   type StudyDocumentPatch,
+  type StudyFigureSaveRequest,
+  type StudyFigureStates,
   type StudyImportRequest,
   type StudyLibrary,
 } from "@pi-desktop/shared";
@@ -15,5 +17,7 @@ export const studyApi = {
   read: (id: string) => invoke<{ id: string; data: Uint8Array }>(IPC.invoke.studyDocumentRead, id),
   update: (id: string, patch: StudyDocumentPatch) =>
     invoke<StudyDocument>(IPC.invoke.studyDocumentUpdate, { id, patch }),
+  figures: (id: string) => invoke<StudyFigureStates>(IPC.invoke.studyFiguresRead, id),
+  saveFigure: (request: StudyFigureSaveRequest) => invoke<{ saved: boolean }>(IPC.invoke.studyFigureSave, request),
   remove: (id: string) => invoke<{ removed: StudyDocument | null }>(IPC.invoke.studyDocumentDelete, id),
 };

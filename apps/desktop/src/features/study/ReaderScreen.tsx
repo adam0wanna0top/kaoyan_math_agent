@@ -7,6 +7,9 @@ import type { StudyDocument } from "@pi-desktop/shared";
 import { ChatPane, type ComposerChip } from "./ChatPane";
 import { PdfPane, type Circle } from "./PdfPane";
 import { closePdf, extractText, loadPdf, renderPageImage, renderRegionImages, type StudyPdf } from "./pdf";
+import { FigureOverlay } from "./figure/FigureCard";
+import { describeFigure } from "./figure/readouts";
+import { useFigureStore } from "./figure/useFigureStore";
 import { studyApi } from "./study-api";
 import { IconBack } from "./study-icons";
 import { useTutorChat } from "./useTutorChat";
@@ -27,6 +30,7 @@ export function ReaderScreen({ document, onDocumentChange, onBack, onOpenFailed 
   const [pageChip, setPageChip] = useState(true);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const chat = useTutorChat(document, onDocumentChange);
+  const { store: figures, ready: figuresReady } = useFigureStore(document.id);
   const docRef = useRef(document);
   docRef.current = document;
 
@@ -76,12 +80,20 @@ export function ReaderScreen({ document, onDocumentChange, onBack, onOpenFailed 
 
   const title = document.title;
 
+  /** 学生动过的图，这次提问带上；带过一次就放下，再动才再带。 */
+  const takeFigure = useCallback(() => {
+    const figure = figures.peek(figures.carried);
+    figures.carry(null);
+    return figure ? { figure: describeFigure(figure.model, figure.state) } : {};
+  }, [figures]);
+
   const askAboutCircle = useCallback(
     (text: string, target: Circle) => {
       if (!pdf) return;
       chat.ask({
         text,
         display: { kind: "circle", page: target.page },
+        ...takeFigure(),
         prepare: async () => {
           const [images, texts] = await Promise.all([
             renderRegionImages(pdf, target.page, target.rect),
@@ -102,7 +114,7 @@ export function ReaderScreen({ document, onDocumentChange, onBack, onOpenFailed 
       // 问出去以后，圈变成虚线框，表示“这是正在问的地方”。
       setCircle({ ...target, asked: true });
     },
-    [chat, pdf, title],
+    [chat, pdf, takeFigure, title],
   );
 
   const sendTyped = useCallback(
@@ -114,6 +126,7 @@ export function ReaderScreen({ document, onDocumentChange, onBack, onOpenFailed 
         chat.ask({
           text,
           display: { kind: "page", page: target },
+          ...takeFigure(),
           prepare: async () => {
             const [image, texts] = await Promise.all([
               renderPageImage(pdf, target),
@@ -129,12 +142,13 @@ export function ReaderScreen({ document, onDocumentChange, onBack, onOpenFailed 
         chat.ask({
           text,
           display: { kind: "none" },
+          ...takeFigure(),
           prepare: async () => ({ context: { kind: "none", title } }),
         });
       }
       setPageChip(true);
     },
-    [askAboutCircle, chat, circle, page, pageChip, pdf, title],
+    [askAboutCircle, chat, circle, page, pageChip, pdf, takeFigure, title],
   );
 
   const chip: ComposerChip | null =
@@ -172,8 +186,11 @@ export function ReaderScreen({ document, onDocumentChange, onBack, onOpenFailed 
           onQuickQuestion={(text) => circle && askAboutCircle(text, circle)}
           onTypeInstead={() => composerRef.current?.focus()}
         />
+        <FigureOverlay store={figures} />
         <ChatPane
           chat={chat}
+          figures={figures}
+          figuresReady={figuresReady}
           chip={chip}
           composerRef={composerRef}
           onClearChip={() => {
@@ -181,7 +198,7 @@ export function ReaderScreen({ document, onDocumentChange, onBack, onOpenFailed 
             else setPageChip(false);
           }}
           onSend={sendTyped}
-          onReply={(text) => chat.ask({ text, display: { kind: "plain" } })}
+          onReply={(text) => chat.ask({ text, display: { kind: "plain" }, ...takeFigure() })}
         />
       </div>
     </section>

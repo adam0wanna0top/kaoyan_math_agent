@@ -55,3 +55,21 @@ export type StudyDocumentContent = {
   id: string;
   data: Uint8Array;
 };
+
+/** 学生把一张“活的图”动到了什么样：调的参数和立体图的角度。 */
+export type StudyFigureState = {
+  params: Record<string, number>;
+  az: number;
+  el: number;
+};
+
+/** 一份讲义里所有动过的图；键是“消息 id:第几张”。没动过的图不在里面。 */
+export type StudyFigureStates = Record<string, StudyFigureState>;
+
+export type StudyFigureSaveRequest = {
+  /** 讲义 id。 */
+  id: string;
+  key: string;
+  /** null 表示复位，回到老师画的样子。 */
+  state: StudyFigureState | null;
+};
