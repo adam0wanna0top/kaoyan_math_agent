@@ -194,6 +194,7 @@ export function renderSpace(model: SpaceModel, state: FigureState, w: number, h:
   const back: Prim[] = [];
   const front: Prim[] = [];
   const labels = new LabelLayout(w, h);
+  labels.covered = (x, y) => raster.covers(x, y);
   const bias = Math.max(2.2, fit.reach * camera.scale * 0.014);
   const wishes: Parameters<LabelLayout["add"]>[0][] = [];
 
@@ -281,12 +282,18 @@ export function renderSpace(model: SpaceModel, state: FigureState, w: number, h:
     if (used.has(point)) continue;
     const same = named.filter((other) => !used.has(other) && Math.hypot(other.x - point.x, other.y - point.y) < 9 * k && other !== point);
     for (const other of [point, ...same]) used.add(other);
-    labels.add({ spots: [[point.x, point.y]], text: same.length ? `${asPointName(point.text)}(${same.map((s) => asPointName(s.text)).join(",")})` : point.text, size: 16 * k, color: point.color, gap: Math.max(point.gap, ...same.map((s) => s.gap)), away: [center[0], center[1]] });
+    labels.add({ spots: [[point.x, point.y]], text: joinNames([point, ...same].map((s) => s.text)), size: 16 * k, color: point.color, gap: Math.max(point.gap, ...same.map((s) => s.gap)), away: [center[0], center[1]] });
   }
   // 能挪的地方少的先摆，曲线的名字有好几处可挑，让着它们。
-  for (const wish of wishes.sort((a, b) => a.spots.length - b.spots.length)) labels.add(wish);
+  for (const wish of wishes.sort((a, b) => a.spots.length - b.spots.length)) labels.add({ ...wish, outside: true });
   const paint: Prim[] = mesh.parts.length ? [{ t: "raster", data: raster.image(), w: raster.w, h: raster.h }] : [];
   return { prims: [...rails, ...back, ...paint, ...front, ...dots, ...labels.prims.filter((p) => p.t !== "label" || p.text)], drawn: mesh.drawn };
+}
+
+/** 重合的点：字母写成 B(C)，长一点的名字并排写。 */
+function joinNames(names: string[]): string {
+  if (names.length < 2) return names[0];
+  return names.every((name) => name.length <= 3) ? `${asPointName(names[0])}(${names.slice(1).map(asPointName).join(",")})` : names.join(" ");
 }
 
 /** `A1` 单独写时下标会自动缩小，合在一起写时要写明。 */

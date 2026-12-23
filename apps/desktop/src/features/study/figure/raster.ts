@@ -92,6 +92,12 @@ export class DepthRaster {
     return nearest > z + bias;
   }
 
+  /** 这一点上有没有填色。 */
+  covers(x: number, y: number): boolean {
+    const [px, py] = [Math.floor(x), Math.floor(y)];
+    return px >= 0 && py >= 0 && px < this.w && py < this.h && this.depth[py * this.w + px] > EMPTY;
+  }
+
   image(): Uint8ClampedArray<ArrayBuffer> {
     const out = new Uint8ClampedArray(this.w * this.h * 4);
     const { rgba } = this;

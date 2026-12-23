@@ -12,6 +12,8 @@ export type LabelWish = {
   gap?: number;
   /** 尽量往这个点的反方向摆，字母就不会挤进图形里面。 */
   away?: [number, number];
+  /** 尽量摆到填色的面外面去：面、线的名字压在图形上，几样东西一多就挤成一团。 */
+  outside?: boolean;
 };
 
 export function segmentDistance(x: number, y: number, ax: number, ay: number, bx: number, by: number): number {
@@ -29,6 +31,8 @@ export class LabelLayout {
   /** 要让开的线：[ax, ay, bx, by, …]。 */
   readonly lines: number[] = [];
   readonly dots: [number, number][] = [];
+  /** 这一点上有没有填色的面。 */
+  covered: ((x: number, y: number) => boolean) | null = null;
 
   constructor(w: number, h: number) {
     this.w = w;
@@ -59,7 +63,7 @@ export class LabelLayout {
     this.prims.push({ t: "label", x: px, y: py, text, size, color });
   }
 
-  add({ spots, text, size, color, gap = 0, away }: LabelWish): void {
+  add({ spots, text, size, color, gap = 0, away, outside }: LabelWish): void {
     const w = textWidth(text, size);
     let best: { bad: number; x: number; y: number } | null = null;
     spots.forEach(([ax, ay], order) => {
@@ -69,6 +73,7 @@ export class LabelLayout {
         const x = ax + cx * (size * 0.45 + w / 2 + gap);
         const y = ay + cy * (size * 0.95 + gap);
         let bad = order * 5;
+        if (outside && this.covered) for (const dx of [-w / 2, -w / 4, 0, w / 4, w / 2]) if (this.covered(x + dx, y)) bad += 9;
         if (away) {
           const ox = ax - away[0];
           const oy = ay - away[1];

@@ -46,6 +46,7 @@ iPad 上打开应用看到的是「上岸」的书架和讲义页，不再是 PI
 |---|---|---|
 | 讲法 | 什么时候画、图的说明怎么写，拼在老师的系统提示后面；提示总长不能超过 16 KB | `tutor-figure-prompt.ts` |
 | 读说明 | 容错读 JSON、算式求值、把每样东西变成可计算的模型 | `figure/loose-json.ts`、`expr.ts`、`compiler.ts`、`compile-plane.ts`、`compile-space.ts`、`spec.ts` |
+| 跟着动 | 学生拖的点要带着切线、切平面、法向量和方程一起动；老师写死了就改成跟着走。“看 A”这类按钮核对过才放，到不了的去掉 | `figure/follow.ts` |
 | 画 | 平面图、立体图（曲面网格、遮挡、虚线）、标签避让，画到画布 | `figure/plane.ts`、`space.ts`、`mesh.ts`、`raster.ts`、`labels.ts`、`paint.ts` |
 | 动手 | 拖动、吸附、读数、复位、放大盖住讲义 | `figure/drag.ts`、`readouts.ts`、`FigureView.tsx`、`FigureCard.tsx` |
 | 记住位置 | 图停在哪跟着讲义存，存在数据目录的 `study/` 下，删讲义时一起删 | `figure/figure-store.ts`、`electron/main/study-figures.ts` |

@@ -56,6 +56,23 @@ export function textRuns(text: string): TextRun[] {
   return runs;
 }
 
+/** 过 p、法向量是 n 的切线或切平面的方程；n 的最后一个分量是 −1。 */
+export function equationText(p: number[], n: number[]): string {
+  if (![...p, ...n].every(Number.isFinite)) return "";
+  const terms = (list: [number, string][]) => {
+    let out = "";
+    for (const [value, name] of list) {
+      const size = tidy(Math.abs(value));
+      if (size === "0") continue;
+      out += `${out ? (value < 0 ? " − " : " + ") : value < 0 ? "−" : ""}${size === "1" && name ? "" : size}${name}`;
+    }
+    return out || "0";
+  };
+  if (n.length === 3 && [n[0], n[1]].every((v) => tidy(Math.abs(v)) === "0")) return `切平面 z = ${terms([[p[2], ""]])}`;
+  if (n.length === 2) return `切线 y = ${terms([[n[0], "x"], [p[1] - n[0] * p[0], ""]])}`;
+  return `切平面 ${terms([[n[0], "x"], [n[1], "y"], [-1, "z"]])} = ${terms([[n[0] * p[0] + n[1] * p[1] - p[2], ""]])}`;
+}
+
 const CJK = /[\u2E80-\u9FFF\uFF00-\uFFEF]/;
 
 /** 估一下这段字有多宽，摆标签时用；不需要很准。 */

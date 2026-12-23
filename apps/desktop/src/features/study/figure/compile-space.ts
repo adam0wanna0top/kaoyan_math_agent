@@ -170,17 +170,19 @@ export function compileSpaceItem(c: Compiler, item: Dict): SpaceItem[] {
         // 曲面 z = of 在 (x, y) 处的切平面：高度和法向量由应用算。
         const f = c.graph(item.of, ["x", "y"]);
         const touch = c.point(item.at ?? item.point ?? item.through);
+        const at: VecFn = (env) => {
+          const [x, y] = touch(env);
+          return [x, y, f({ ...env, x, y })];
+        };
+        const where = item.at ?? item.point ?? item.through;
+        const drag = c.drag(item.drag) ?? c.drag(asList(where).slice(0, 2));
         return [{
-          ...look, type: "patch", size,
-          at: (env) => {
-            const [x, y] = touch(env);
-            return [x, y, f({ ...env, x, y })];
-          },
+          ...look, type: "patch", size, touch: true, at,
           normal: (env) => {
             const [x, y] = touch(env);
             return [derivative((v) => f({ ...env, x: v, y }), x), derivative((v) => f({ ...env, x, y: v }), y), -1];
           },
-        }];
+        }, ...(drag ? [{ color: look.color, type: "point" as const, at, drag, auto: true, ...(look.when ? { when: look.when } : {}) }] : [])];
       }
       if (c.has(item.z) || Array.isArray(item.z) || (item.normal === undefined && (c.has(item.x) || c.has(item.y)))) return [{ ...look, type: "surface", patches: compileSurface(c, item), grid: false, clip: true }];
       return [{ ...look, type: "patch", at: c.point(item.at ?? item.point ?? item.through ?? [0, 0, 0]), normal: c.point(item.normal), size }];
@@ -202,7 +204,7 @@ export function compileSpaceItem(c: Compiler, item: Dict): SpaceItem[] {
     case "arrow":
     case "vector": {
       const [from, to] = endpoints(c, item);
-      return [{ ...c.look(item, type === "segment" ? "green" : "pink", "gray"), type: "path", steps: 24, arrow: type !== "segment", at: (env, t) => {
+      return [{ ...c.look(item, type === "segment" ? "green" : "pink", "gray"), type: "path", steps: 24, straight: true, arrow: type !== "segment", at: (env, t) => {
         const a = from(env);
         return to(env).map((v, i) => mix(a[i], v, t));
       } }];
@@ -211,7 +213,14 @@ export function compileSpaceItem(c: Compiler, item: Dict): SpaceItem[] {
       return [{ ...c.look(item, "green", "gray"), type: "line", ...(lineThrough(c, item) as { at: VecFn; dir: VecFn }) }];
     case "point": {
       const drag = c.drag(item.drag);
-      return [{ ...c.look(item, drag ? "green" : "black"), type: "point", at: c.point(item.at ?? item.point ?? [item.x ?? 0, item.y ?? 0, item.z ?? 0]), drag }];
+      const written = c.point(item.at ?? item.point ?? [item.x ?? 0, item.y ?? 0, item.z ?? 0]);
+      // 写了在哪个曲面上，高度就由应用算。
+      const on = c.has(item.of) ? c.graph(item.of, ["x", "y"]) : null;
+      const at: VecFn = on ? (env) => {
+        const [x, y] = written(env);
+        return [x, y, on({ ...env, x, y })];
+      } : written;
+      return [{ ...c.look(item, drag ? "green" : "black"), type: "point", at, drag }];
     }
     case "text":
     case "label":

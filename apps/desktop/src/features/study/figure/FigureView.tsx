@@ -161,7 +161,7 @@ export function FigureView({ figure, big = false, onZoom, onFold }: Props) {
       {lines.length || model.spots.length || sliders.length ? (
         <div className="study-figure-under">
           {lines.length ? (
-            <div className={`study-figure-reads${lines.length > 2 ? " two" : ""}`}>
+            <div className={`study-figure-reads${lines.length > 3 ? " two" : ""}`}>
               {lines.map((line, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: 行数固定，按位置对应
                 <div key={i} className={line.color ? `c-${line.color}` : undefined}>

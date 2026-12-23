@@ -14,6 +14,7 @@ export function partsText(model: FigureModel, state: FigureState, parts: TextPar
   return parts
     .map((part) => {
       if ("text" in part) return part.text;
+      if ("write" in part) return part.write(env);
       const param = part.param ? model.params.find((p) => p.name === part.param) : undefined;
       return param ? paramText(param, state.params[param.name], part.digits) : tidy(part.value(env), part.digits);
     })

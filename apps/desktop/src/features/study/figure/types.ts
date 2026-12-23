@@ -42,7 +42,7 @@ export type PlaneItem = Look &
     | { type: "between"; along: "x" | "y"; range: Range; low: Fn; high: Fn }
     | { type: "polar"; theta: Range; low: Fn; high: Fn }
     | { type: "polygon"; points: VecFn[]; edges: boolean }
-    | { type: "point"; at: VecFn; drag?: Drag; hollow?: boolean }
+    | { type: "point"; at: VecFn; drag?: Drag; hollow?: boolean; auto?: boolean }
     | { type: "text"; at: VecFn; text: string }
   );
 
@@ -53,15 +53,17 @@ export type SpaceItem = Look &
   (
     | { type: "surface"; patches: Patch[]; grid: boolean; clip: boolean }
     | { type: "faces"; faces: VecFn[][]; edges: boolean }
-    | { type: "patch"; at: VecFn; normal: VecFn; size: Fn }
-    | { type: "path"; at: (env: Env, t: number) => Vec; steps: number; arrow?: boolean }
+    /** touch：写明了是哪个曲面的切平面。 */
+    | { type: "patch"; at: VecFn; normal: VecFn; size: Fn; touch?: boolean }
+    | { type: "path"; at: (env: Env, t: number) => Vec; steps: number; arrow?: boolean; straight?: boolean }
     | { type: "line"; at: VecFn; dir: VecFn }
-    | { type: "point"; at: VecFn; drag?: Drag }
+    /** auto：老师没放、应用补上的切点。 */
+    | { type: "point"; at: VecFn; drag?: Drag; auto?: boolean }
     | { type: "text"; at: VecFn; text: string }
   );
 
 export type Readout = { parts: TextPart[]; otherwise?: TextPart[]; when?: Fn; color?: ColorName };
-export type TextPart = { text: string } | { value: Fn; param?: string; digits: number };
+export type TextPart = { text: string } | { value: Fn; param?: string; digits: number } | { write: (env: Env) => string };
 
 export type FigureState = { params: Record<string, number>; az: number; el: number };
 export type Spot = { label: string; params: Record<string, number>; az?: number; el?: number };

@@ -8,6 +8,7 @@ import { asList, asText, Compiler, type Dict, isDict } from "./compiler";
 import { compilePlaneItem } from "./compile-plane";
 import { compileSpaceItem } from "./compile-space";
 import { type Env, ExprError, plainName, withinBudget } from "./expr";
+import { checkSpots, followDrags } from "./follow";
 import { plainMath, tidy } from "./format";
 import { type Loose, LooseJsonError, parseLooseJson } from "./loose-json";
 import { autoPlaneView, renderPlane } from "./plane";
@@ -103,7 +104,8 @@ function readSpots(c: Compiler, raw: Loose | undefined, params: Param[], env: En
         c.skip(`按钮“${label}”`, error);
       }
     }
-    const view = angles(item, c);
+    // 视角也有写进 set 里的。
+    const view = { ...angles(target, c), ...angles(item, c) };
     if (label && (Object.keys(values).length || view.az !== undefined || view.el !== undefined)) spots.push({ label, params: values, ...view });
   }
   return spots;
@@ -183,19 +185,20 @@ export function compileFigure(raw: Loose): FigureModel {
       c.skip(`${asText(item.type) ?? "?"}${asText(item.label) ? `“${asText(item.label)}”` : ""}`, error);
     }
   }
+  const followed = followDrags(c, items, compiled, readReadouts(c, raw.readouts ?? raw.readout ?? raw.values), params, homeParams);
   const names = asList(raw.axisNames).map((name) => plainMath(asText(name) ?? ""));
   const common = {
     title: plainMath(asText(raw.title) ?? asText(raw.name) ?? "图").slice(0, 40),
     redraw: raw.redraw === true,
     params,
-    spots: readSpots(c, raw.spots ?? raw.buttons, params, env),
-    readouts: readReadouts(c, raw.readouts ?? raw.readout ?? raw.values),
+    spots: checkSpots(c, followed.items, readSpots(c, raw.spots ?? raw.buttons, params, env), params, homeParams),
+    readouts: followed.readouts,
     axisNames: names.length >= (solid ? 3 : 2) ? names : ["x", "y", "z"],
     env: (values: Record<string, number>) => c.env(values),
     skipped: c.skipped,
   };
   if (!solid) {
-    const planeItems = compiled as PlaneItem[];
+    const planeItems = followed.items as PlaneItem[];
     const auto = autoPlaneView(planeItems, env);
     const round = planeItems.some((item) => item.type === "param" || item.type === "polar");
     const model: PlaneModel = {
@@ -206,7 +209,7 @@ export function compileFigure(raw: Loose): FigureModel {
     };
     return model;
   }
-  const spaceItems = compiled as SpaceItem[];
+  const spaceItems = followed.items as SpaceItem[];
   const turned = items.some((item) => /^revol/.test(asText(item.type) ?? ""));
   const up = asText(view.up) === "y" || (turned && asText(view.up) !== "z") ? "y" : "z";
   const angle = angles({ view }, c);
